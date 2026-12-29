@@ -1,6 +1,6 @@
 # Sublector v1 product vision
 
-Status: approved direction. No code exists yet. Decisions 1 to 6 were made on 2026-11-07 and decisions 8 to 13 on 2026-12-29. Numbers match the Linear project, where decision 7 approved the ticket batch.
+Status: approved direction. No code exists yet. Decisions 1 to 6 were made on 2026-11-07 and decisions 8 to 14 on 2026-12-29. Numbers match the Linear project, where decision 7 approved the ticket batch.
 
 ## Outcome
 
@@ -25,9 +25,11 @@ Added 2026-12-29:
 11. **The ranked unit is a model at a reasoning effort.** The same model can score, cost, and take very different amounts at different efforts. A score measured at one effort never stands in for another.
 12. **Dominated candidates are flagged.** A candidate is dominated when another scores at least as high for no more money, and is better on at least one of the two.
 13. **One index version per ranking.** Benchmark indexes change their tests between versions, so mixed versions are rejected.
+14. **Remaining usage counts.** The calling agent supplies each plan's remaining allowance and reset time. A plan that cannot cover a task is not recommended.
 
 ## Still open
 
+- How strongly to favor an allowance that is about to reset
 - The final list of role types
 - The default deal thresholds
 - Whether to accept benchmark results from sources other than Artificial Analysis, and how to show them
