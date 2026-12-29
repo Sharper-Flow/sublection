@@ -1,6 +1,19 @@
 # Sublector
 
-CLI calculations and token economics for multi-agent software development in the `sublection` repository.
+## Purpose
+
+**Sublector picks the right model for each of your agents.**
+
+A fleet of coding agents rarely needs one model everywhere. The agent writing an architecture plan can justify a slow, expensive model. A file lookup that others are waiting on needs a fast, cheap one. The models within reach may be paid for by subscription, billed per token, or running on your own hardware, and the best choice shifts as prices and models change.
+
+Sublector (`sublector`) will be a command-line tool that turns that choice into a repeatable calculation. You give it your agents, the models they can reach, and current benchmark and pricing data, which your own agent fetches. It returns a JSON ranking of every eligible model and reasoning effort for each agent, showing:
+
+- **Score** on the benchmarks that matter for that agent's role
+- **Cost per task**
+- **Time per task**
+- **Deals**: models that come close to the top score for much less money
+
+It makes no network calls and stores nothing, so the same inputs always give the same ranking. The approved direction is recorded in the [product vision](.concord/docs/product-vision.md).
 
 > **Status: Design phase.** This repository is in the design and specification phase. No executable code or schema implementations exist yet; the commands, schemas, and workflows below describe planned behavior.
 
@@ -18,13 +31,10 @@ When an agent orchestrates or configures this pipeline, selecting the right mode
 1. **Entitlements**: Which models are covered under the user's active or evaluated subscriptions?
 2. **Benchmark Capability**: How do candidate models score on role-relevant benchmarks (such as the Artificial Analysis Intelligence Index, Coding Index, output speed, and time to first token)?
 3. **True Effective Cost**: What does a task actually cost across differing token types (prompt input, cached input read, cache write/creation, output, and separately counted reasoning/thinking tokens)?
-4. **Subscription Economics**: At what task volume does a fixed monthly subscription outperform direct API credits, and what is the marginal cost per token?
+4. **Subscription Economics**: What share of a plan's fee does one task use up?
+5. **Speed**: How long does a task take, and is another agent waiting on the result?
 
-While agents can look up current model cards, pricing tables, and benchmark scorecards, calculating multi-tier token mathematics, allowance amortizations, and benchmark-to-dollar efficiency inside raw model context is error-prone, noisy, and unstandardized.
-
-## Purpose
-
-Sublector (`sublector`) will be a stateless command-line application built for agents and orchestrators. Given a user's active or considered subscriptions, Sublector will compute model availability, effective token pricing, benchmark scores, and cost-efficiency trade-offs.
+While agents can look up current model cards, pricing tables, and benchmark scorecards, calculating multi-tier token mathematics, allowance shares, and role-weighted rankings inside raw model context is error-prone, noisy, and unstandardized.
 
 ## Design Principles
 
@@ -32,55 +42,69 @@ Sublector (`sublector`) will be a stateless command-line application built for a
 - **Agent-First Data Retrieval**: Modern coding agents already handle web retrieval, documentation lookup, and live pricing inspection. Sublector will not build scrapers or authenticated third-party API clients. Instead, Sublector will provide:
   - Exact schemas defining what data points an agent should retrieve for subscriptions, model cards, and Artificial Analysis benchmark metrics.
   - Normalized calculation engines to process those retrieved facts reliably.
-- **Composable Math**: Calculation functions will be invokable individually or chained together by agent orchestrators to evaluate single prompts, recurring agent roles, or entire subscription portfolios.
+- **Composable Math**: Calculation functions will be invokable individually or chained together by agent orchestrators to evaluate single tasks or whole agent fleets.
 
 ## Planned Capabilities
 
 ### 1. Retrieval Schemas
-Emit machine-readable specifications and field guides so agents know what parameters to extract from provider pricing pages and benchmark boards:
-- Subscription structures (base fees, reset windows, included allowances, rate multiplier rules, overage terms)
-- Model rate cards (input, cached input reads, cache writes, output, reasoning tokens)
-- Benchmark points (Artificial Analysis Intelligence Index, Coding Index, output speed, and time to first token)
+Emit machine-readable specifications so agents know what to fetch and in what shape:
+- Subscriptions (fee, billing period, allowance and its unit, reset window, covered models, overage terms)
+- Model rate cards (input, cached input reads, cache writes, output, and reasoning tokens where billed separately), with optional price tiers by prompt size
+- Benchmark points (evaluation and version, index version, reasoning effort, score, scale, and whether higher is better)
+- Speed (time per task, output speed, and time to first token)
+- Self-hosted deployments (concurrency limit, context limit, and measured throughput at each concurrency level)
+- Task token profiles (typical token use per task, including prompt size per request)
 
-### 2. Multi-Tier Token Cost Engine
-Compute task and aggregate costs across mixed token compositions:
-- Rates for standard input, cached prompt reads, and cache creation
-- Rates for completion output and separately counted reasoning tokens
-- Normalized effective cost per million tokens ($/Mtok) for realistic prompt-to-cache ratios
+### 2. Cost per Task
+Compute what one task costs under each way of paying:
+- **Pay-per-token**: each token type multiplied by its rate, using the price tier the request falls in
+- **Subscription**: the plan fee multiplied by the share of the allowance the task uses
+- **Self-hosted**: no per-task fee; the limits are concurrency and the speed shared between running agents
 
-### 3. Subscription & Entitlement Evaluation
-Calculate effective unit costs and quota dynamics for subscription tiers:
-- Marginal token cost inside allowance windows vs. overage rates
-- Monthly volume break-even points between subscription tiers and direct API pricing
-- Access matrix mapping subscriptions to available models and provider endpoints
+When the inputs cannot support a cost, the result is an explicit unknown with the reason, never a silent estimate.
 
-### 4. Benchmark-to-Cost Efficiency Index
-Pair Artificial Analysis performance metrics with effective token costs to score model efficiency by agent role:
-- **Architecture & Planning**: Heavy reasoning scores weighted against large prompt contexts
-- **Code Implementation**: Coding benchmark performance weighted against completion and reasoning token costs
-- **Review & Verification**: Long-context cache-read efficiency weighted against reasoning accuracy
-- **Research & Lookup**: Output speed and time to first token weighted against low-cost input rates
+### 3. Role Types
+Provide a versioned catalog of role types, each with a description, default benchmarks, and default weights. The calling agent maps each of its user's agents to a role type and may adjust the weights freely. Each role type is marked as blocking (another agent waits on its result) or background, because speed matters more when something is waiting. The list of role types is not final.
 
-### 5. Portfolio Scenario Analysis
-Evaluate combinations of active and considered subscriptions against projected monthly agent workloads, identifying redundant plans, uncovered model tiers, and net cost differences.
+### 4. Model Ranking
+Rank every eligible candidate for each agent:
+- A candidate is a **model at a specific reasoning effort**. A score measured at one effort is never applied to another.
+- Each entry shows its weighted score, cost per task, and time per task.
+- The output lists the benchmarks and weights used.
+- Candidates with missing scores, unknown costs, or no identity mapping are listed with the reason.
+- A **deal** flag marks a candidate that scores close to the top one at a much lower cost. Default thresholds are not final, and callers may override them.
+- A **dominated** flag marks a candidate when another scores at least as high for no more money, and is better on at least one of the two.
+- Inputs that mix benchmark index versions are rejected.
+
+## Outside v1
+
+- Evaluating combinations of subscriptions against projected monthly workloads
+- Allocating shared quota across agents
+- Exporting routing or fallback configuration
+- Fetching or scraping data inside Sublector
+
+Whether rankings should also vary by slice of work is an open question, explored in [One implementation agent, several model choices](.planning/slice-model-selection.md).
 
 ## Planned Workflow Example
 
+Apart from `sublector schema`, command names and flags are illustrative.
+
 ```bash
-# 1. Orchestrator requests Sublector schema
-sublector schema --topic subscription,model-rate,benchmarks
+# 1. The calling agent asks which data to fetch, and in what shape
+sublector schema --topic subscription
 
-# 2. Agent retrieves current subscription terms and Artificial Analysis scores
-#    using its native lookup tools.
+# 2. The agent fetches current terms, prices, and benchmark results
+#    with its own lookup tools.
 
-# 3. Agent pipes retrieved data and workload estimates into Sublector
-sublector eval --role implementer < payload.json
+# 3. The agent maps each of its user's agents to a role type, then
+#    pipes the agents, candidate models, and fetched data into Sublector
+sublector rank < payload.json
 
-# 4. Sublector outputs normalized calculations:
-#    - Eligible models across active plans
-#    - Effective cost per 1M tokens by token type
-#    - Role-weighted benchmark efficiency score
-#    - Recommendation metrics for model assignment
+# 4. Sublector returns JSON for each agent:
+#    - Every eligible model and effort, ranked by weighted score
+#    - Cost per task and time per task
+#    - Deal and dominated flags
+#    - Candidates that could not be ranked, with the reason
 ```
 
 ## License
