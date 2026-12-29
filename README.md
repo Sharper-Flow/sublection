@@ -28,7 +28,7 @@ A scheduled agent runs once a day and keeps each agent on a sensible model:
 3. Runs Sublector to rank the candidates for each agent.
 4. Compares the rankings with the current mappings and updates the ones worth changing, or proposes the changes for approval.
 
-The agent does the fetching and the updating. Sublector only calculates, so it stores nothing and never edits a configuration itself. Ranking by remaining allowance is not yet part of the [v1 plan](.concord/docs/product-vision.md): today the plan prices a subscription task as a share of the fee, however much of the allowance is left.
+The agent does the fetching and the updating. Sublector only calculates, so it stores nothing and never edits a configuration itself. Remaining usage is part of the input, so a plan that is used up is not recommended.
 
 ### A personal development machine with mixed billing
 
@@ -77,6 +77,7 @@ Emit machine-readable specifications so agents know what to fetch and in what sh
 - Speed (time per task, output speed, and time to first token)
 - Self-hosted deployments (concurrency limit, context limit, and measured throughput at each concurrency level)
 - Task token profiles (typical token use per task, including prompt size per request)
+- Current usage (remaining allowance, reset time, and pay-per-token spend against any budget)
 
 ### 2. Cost per Task
 Compute what one task costs under each way of paying:
@@ -95,6 +96,7 @@ Rank every eligible candidate for each agent:
 - Each entry shows its weighted score, cost per task, and time per task.
 - The output lists the benchmarks and weights used.
 - Candidates with missing scores, unknown costs, or no identity mapping are listed with the reason.
+- **Remaining usage** counts: a candidate whose allowance cannot cover a task, or whose budget is spent, is listed as unavailable with its reset time.
 - A **deal** flag marks a candidate that scores close to the top one at a much lower cost. Default thresholds are not final, and callers may override them.
 - A **dominated** flag marks a candidate when another scores at least as high for no more money, and is better on at least one of the two.
 - Inputs that mix benchmark index versions are rejected.
