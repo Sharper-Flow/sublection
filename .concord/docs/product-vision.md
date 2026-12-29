@@ -16,6 +16,7 @@ Given descriptions of a user's agents, the models those agents can reach, and fe
 4. **Subscription cost is a share of the fee.** It is the plan fee multiplied by the fraction of the allowance one task uses.
 5. **Deal rule.** A deal scores within a set margin of the top model at no more than a set share of its cost. Sublector ships defaults, and the calling agent may override them.
 6. **JSON ranking only.** Exporting a routing or fallback configuration is separate follow-up work.
+
 Added 2026-12-29:
 
 8. **Speed counts.** Rankings report time per task. Each role type is marked blocking, meaning another agent waits on its result, or background.
