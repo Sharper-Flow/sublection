@@ -15,6 +15,29 @@ Sublector (`sublector`) will be a command-line tool that turns that choice into 
 
 It makes no network calls and stores nothing, so the same inputs always give the same ranking. The approved direction is recorded in the [product vision](.concord/docs/product-vision.md).
 
+## Use Cases
+
+These describe how Sublector is meant to be used. None of it works yet.
+
+### Daily refresh of agent mappings
+
+A scheduled agent runs once a day and keeps each agent on a sensible model:
+
+1. Collects what is available today: models, prices, plan terms, and benchmark results.
+2. Checks current usage: how much of each subscription allowance is left, when it resets, and pay-per-token spend.
+3. Runs Sublector to rank the candidates for each agent.
+4. Compares the rankings with the current mappings and updates the ones worth changing, or proposes the changes for approval.
+
+The agent does the fetching and the updating. Sublector only calculates, so it stores nothing and never edits a configuration itself. Ranking by remaining allowance is not yet part of the [v1 plan](.concord/docs/product-vision.md): today the plan prices a subscription task as a share of the fee, however much of the allowance is left.
+
+### A personal development machine with mixed billing
+
+One developer has several subscriptions, some pay-per-token accounts, and perhaps a self-hosted model. Sublector puts them on the same footing, showing for each agent which option scores well enough, what a task costs, and how long it takes. A daily refresh picks up price changes, new models, and allowances that are running low.
+
+### Orchestration systems such as Concord
+
+A system that dispatches many agents can call Sublector to choose a model and reasoning effort for each role it defines, instead of relying on a hand-maintained table. The system keeps control of dispatch, permissions, and fallbacks; Sublector supplies the ranking and the reasons for it.
+
 > **Status: Design phase.** This repository is in the design and specification phase. No executable code or schema implementations exist yet; the commands, schemas, and workflows below describe planned behavior.
 
 ## Problem
