@@ -3,7 +3,7 @@ package schema
 import (
 	"encoding/json"
 	"fmt"
-	"math"
+	"math/big"
 )
 
 // Count is an exact nonnegative integer within the JSON safe integer range.
@@ -11,14 +11,19 @@ type Count int64
 
 // UnmarshalJSON accepts equivalent JSON integer spellings such as 12 and 12.0.
 func (c *Count) UnmarshalJSON(data []byte) error {
-	var n *float64
+	var n json.RawMessage
 	if err := json.Unmarshal(data, &n); err != nil {
 		return err
 	}
-	if n == nil || *n < 0 || *n > 1<<53-1 || math.Trunc(*n) != *n {
-		return fmt.Errorf("invalid token or request count: %s", data)
+	// Check the JSON token before interpreting an exact rational.
+	if n[0] != '-' && (n[0] < '0' || n[0] > '9') {
+		return fmt.Errorf("invalid count: %s", data)
 	}
-	*c = Count(*n)
+	r, ok := new(big.Rat).SetString(string(n))
+	if !ok || !r.IsInt() || r.Sign() < 0 || r.Num().BitLen() > 53 {
+		return fmt.Errorf("invalid count: %s", data)
+	}
+	*c = Count(r.Num().Int64())
 	return nil
 }
 
@@ -36,8 +41,8 @@ type Subscription struct {
 func (Subscription) topic() string { return "subscription" }
 
 type Fee struct {
-	Amount   float64 `json:"amount"`
-	Currency string  `json:"currency"`
+	Amount   json.Number `json:"amount"`
+	Currency string      `json:"currency"`
 }
 
 type Period struct {
@@ -52,8 +57,8 @@ type ResetWindow struct {
 
 // Allowance retains the provider's unit. A nil amount is not a zero allowance.
 type Allowance struct {
-	Unit   string   `json:"unit"`
-	Amount *float64 `json:"amount"`
+	Unit   string       `json:"unit"`
+	Amount *json.Number `json:"amount"`
 }
 
 type Overage struct {
@@ -82,18 +87,27 @@ func (ModelRateCard) topic() string { return "model-rate-card" }
 // TokenPrices holds prices per million tokens. Nil prices are unavailable or,
 // for reasoning included in output, not applicable.
 type TokenPrices struct {
-	Input            *float64 `json:"input"`
-	CachedInputRead  *float64 `json:"cached_input_read"`
-	CacheWrite       *float64 `json:"cache_write"`
-	Output           *float64 `json:"output"`
-	ReasoningBilling string   `json:"reasoning_billing"`
-	Reasoning        *float64 `json:"reasoning"`
+	Input            *json.Number `json:"input"`
+	CachedInputRead  *json.Number `json:"cached_input_read"`
+	CacheWrite       *json.Number `json:"cache_write"`
+	Output           *json.Number `json:"output"`
+	ReasoningBilling string       `json:"reasoning_billing"`
+	Reasoning        *json.Number `json:"reasoning"`
 }
 
 type PriceTiers struct {
-	IncludeCachedTokens bool        `json:"include_cached_tokens"`
-	AppliesTo           string      `json:"applies_to"`
-	Bands               []PriceBand `json:"bands"`
+	IncludeCachedTokens bool                  `json:"include_cached_tokens"`
+	AppliesTo           string                `json:"applies_to"`
+	Bands               []PriceBand           `json:"bands"`
+	ExcessOnly          *ExcessOnlyAllocation `json:"excess_only,omitempty"`
+}
+
+// ExcessOnlyAllocation records the provider's ordering of counted prompt classes
+// from the base band upward, and which rate to use for output and separate reasoning.
+type ExcessOnlyAllocation struct {
+	PromptTokenOrder []string `json:"prompt_token_order"`
+	OutputRate       string   `json:"output_rate"`
+	ReasoningRate    string   `json:"reasoning_rate"`
 }
 
 type PriceBand struct {
@@ -102,23 +116,23 @@ type PriceBand struct {
 }
 
 type AAEvaluationPoint struct {
-	AAModelID         string     `json:"aa_model_id"`
-	Effort            Effort     `json:"effort"`
-	Kind              string     `json:"kind"`
-	EvaluationID      string     `json:"evaluation_id"`
-	EvaluationVersion string     `json:"evaluation_version"`
-	IndexVersion      string     `json:"index_version,omitempty"`
-	Score             float64    `json:"score"`
-	Scale             ScoreScale `json:"scale"`
-	HigherIsBetter    bool       `json:"higher_is_better"`
+	AAModelID         string      `json:"aa_model_id"`
+	Effort            Effort      `json:"effort"`
+	Kind              string      `json:"kind"`
+	EvaluationID      string      `json:"evaluation_id"`
+	EvaluationVersion string      `json:"evaluation_version"`
+	IndexVersion      string      `json:"index_version,omitempty"`
+	Score             json.Number `json:"score"`
+	Scale             ScoreScale  `json:"scale"`
+	HigherIsBetter    bool        `json:"higher_is_better"`
 }
 
 func (AAEvaluationPoint) topic() string { return "aa-evaluation-point" }
 
 type ScoreScale struct {
-	Unit    string   `json:"unit"`
-	Minimum *float64 `json:"minimum,omitempty"`
-	Maximum *float64 `json:"maximum,omitempty"`
+	Unit    string       `json:"unit"`
+	Minimum *json.Number `json:"minimum,omitempty"`
+	Maximum *json.Number `json:"maximum,omitempty"`
 }
 
 type ModelIdentityMapping struct {
@@ -156,28 +170,37 @@ type AllowanceConversion struct {
 }
 
 type Speed struct {
-	Provider                string        `json:"provider"`
-	ProviderModelID         string        `json:"provider_model_id"`
-	Effort                  Effort        `json:"effort"`
-	TimePerTaskSeconds      *SpeedMeasure `json:"time_per_task_seconds,omitempty"`
-	OutputTokensPerSecond   *SpeedMeasure `json:"output_tokens_per_second,omitempty"`
-	TimeToFirstTokenSeconds *SpeedMeasure `json:"time_to_first_token_seconds,omitempty"`
+	Provider                string           `json:"provider"`
+	ProviderModelID         string           `json:"provider_model_id"`
+	Effort                  Effort           `json:"effort"`
+	TimePerTaskSeconds      *TaskTimeMeasure `json:"time_per_task_seconds,omitempty"`
+	OutputTokensPerSecond   *SpeedMeasure    `json:"output_tokens_per_second,omitempty"`
+	TimeToFirstTokenSeconds *SpeedMeasure    `json:"time_to_first_token_seconds,omitempty"`
 }
 
 func (Speed) topic() string { return "speed" }
 
-type SpeedMeasure struct {
-	Value  float64 `json:"value"`
-	Source string  `json:"source"`
+// TaskTimeMeasure applies only to the workload identified by TaskProfileAgentID,
+// which must match the agent_id of the TaskTokenProfile being evaluated.
+type TaskTimeMeasure struct {
+	SpeedMeasure
+	TaskProfileAgentID string `json:"task_profile_agent_id"`
 }
 
+type SpeedMeasure struct {
+	Value  json.Number `json:"value"`
+	Source string      `json:"source"`
+}
+
+// SelfHostedDeployment carries total throughput for every concurrency level
+// from 1 through ConcurrencyLimit, not per-request throughput.
 type SelfHostedDeployment struct {
-	DeploymentID                            string            `json:"deployment_id"`
-	ProviderModelID                         string            `json:"provider_model_id"`
-	Effort                                  Effort            `json:"effort"`
-	ConcurrencyLimit                        Count             `json:"concurrency_limit"`
-	ContextLimitTokens                      Count             `json:"context_limit_tokens"`
-	TotalOutputTokensPerSecondByConcurrency map[Count]float64 `json:"total_output_tokens_per_second_by_concurrency"`
+	DeploymentID                            string                `json:"deployment_id"`
+	ProviderModelID                         string                `json:"provider_model_id"`
+	Effort                                  Effort                `json:"effort"`
+	ConcurrencyLimit                        Count                 `json:"concurrency_limit"`
+	ContextLimitTokens                      Count                 `json:"context_limit_tokens"`
+	TotalOutputTokensPerSecondByConcurrency map[Count]json.Number `json:"total_output_tokens_per_second_by_concurrency"`
 }
 
 func (SelfHostedDeployment) topic() string { return "self-hosted-deployment" }
@@ -197,10 +220,10 @@ type SubscriptionUsage struct {
 }
 
 type PaygoUsage struct {
-	AccountID string   `json:"account_id"`
-	Currency  string   `json:"currency"`
-	Spend     *float64 `json:"spend,omitempty"`
-	Budget    *float64 `json:"budget,omitempty"`
+	AccountID string       `json:"account_id"`
+	Currency  string       `json:"currency"`
+	Spend     *json.Number `json:"spend,omitempty"`
+	Budget    *json.Number `json:"budget,omitempty"`
 }
 
 type EvaluationTime struct {

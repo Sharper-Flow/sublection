@@ -24,7 +24,31 @@
         },
         "applies_to": {
           "enum": ["whole-request", "excess-only"],
-          "description": "Whether the tier prices the entire request or only tokens in excess of the threshold."
+          "description": "Whole-request uses the highest triggered band for the entire request, or base prices if none triggers. Excess-only allocates prompt tokens across bands and uses the explicit excess_only rule."
+        },
+        "excess_only": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Provider-stated allocation. For each request, group all counted prompt tokens by class in prompt_token_order. Base prices consume up to the first threshold from the head of that sequence. Each band consumes the next tokens, through the next threshold or the end of the prompt. Excluded cached-read and cache-write tokens stay at their base prices.",
+          "properties": {
+            "prompt_token_order": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": {"enum": ["input", "cached_input_read", "cache_write"]},
+              "description": "Class allocation order from base to higher bands. Use all three classes when cached tokens count, otherwise only input."
+            },
+            "output_rate": {
+              "enum": ["base", "highest-triggered-band"],
+              "description": "Selects the rate for all output and whether reasoning is included, using that price set's reasoning_billing. Use the base rate if no band triggers."
+            },
+            "reasoning_rate": {
+              "enum": ["base", "highest-triggered-band"],
+              "description": "Selects the reasoning price when the output price set identifies reasoning as separately billed. Use base if no band triggers. Reasoning included in output follows output_rate."
+            }
+          },
+          "required": ["prompt_token_order", "output_rate", "reasoning_rate"]
         },
         "bands": {
           "type": "array",
@@ -46,7 +70,23 @@
           "description": "Optional schedule, above the base prices. Thresholds must increase."
         }
       },
-      "required": ["include_cached_tokens", "applies_to", "bands"]
+      "required": ["include_cached_tokens", "applies_to", "bands"],
+      "if": {"properties": {"applies_to": {"const": "excess-only"}}},
+      "then": {
+        "required": ["excess_only"],
+        "if": {"properties": {"include_cached_tokens": {"const": false}}},
+        "then": {
+          "properties": {
+            "excess_only": {"properties": {"prompt_token_order": {"const": ["input"]}}}
+          }
+        },
+        "else": {
+          "properties": {
+            "excess_only": {"properties": {"prompt_token_order": {"minItems": 3}}}
+          }
+        }
+      },
+      "else": {"not": {"required": ["excess_only"]}}
     }
   },
   "required": ["provider", "provider_model_id", "effort", "currency", "prices"],

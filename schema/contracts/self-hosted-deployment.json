@@ -15,7 +15,7 @@
       "minProperties": 1,
       "propertyNames": {"pattern": "^[1-9][0-9]*$"},
       "additionalProperties": {"type": "number", "exclusiveMinimum": 0},
-      "description": "Keys are measured numbers of concurrent requests, each at or below concurrency_limit. Values are total output tokens per second across those requests, not per-request throughput."
+      "description": "Provide exactly one measurement for each integer concurrency from 1 through concurrency_limit. Sublector checks the key range and number of measurements when decoding. Values are total output tokens per second across concurrent requests, not per-request throughput."
     }
   },
   "required": [
