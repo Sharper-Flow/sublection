@@ -1,0 +1,8 @@
+{
+  "observed_at": "2026-06-01T10:00:00Z",
+  "subscription": {
+    "subscription_id": "synthetic-plan",
+    "remaining": {"unit": "messages", "amount": 131},
+    "resets_at": "2026-06-01T12:30:00Z"
+  }
+}

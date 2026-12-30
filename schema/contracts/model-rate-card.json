@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Model rate card",
+  "description": "Pay-per-token prices for one provider model and effort. Amounts are per million tokens; null rates are unavailable, not zero.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "provider": {"type": "string", "pattern": "\\S"},
+    "provider_model_id": {"type": "string", "pattern": "\\S"},
+    "effort": {"$ref": "#/$defs/effort"},
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "description": "ISO 4217 currency code for all monetary values in this object."
+    },
+    "prices": {"$ref": "#/$defs/prices"},
+    "tiers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "include_cached_tokens": {
+          "type": "boolean",
+          "description": "Whether both cached-input reads and cache writes count toward prompt thresholds."
+        },
+        "applies_to": {
+          "enum": ["whole-request", "excess-only"],
+          "description": "Whether the tier prices the entire request or only tokens in excess of the threshold."
+        },
+        "bands": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "above_prompt_tokens": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+                "description": "Exclusive threshold in prompt tokens. List bands in strictly increasing threshold order."
+              },
+              "prices": {"$ref": "#/$defs/prices"}
+            },
+            "required": ["above_prompt_tokens", "prices"]
+          },
+          "description": "Optional schedule, above the base prices. Thresholds must increase."
+        }
+      },
+      "required": ["include_cached_tokens", "applies_to", "bands"]
+    }
+  },
+  "required": ["provider", "provider_model_id", "effort", "currency", "prices"],
+  "$defs": {
+    "effort": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["applicable", "not-applicable"]},
+        "level": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Source-reported effort level. Use not-applicable only if the model does not offer effort levels; do not substitute an unknown level.",
+          "not": {"enum": ["unknown", "not-applicable"]}
+        }
+      },
+      "required": ["status"],
+      "if": {"properties": {"status": {"const": "applicable"}}, "required": ["status"]},
+      "then": {"required": ["level"]},
+      "else": {"not": {"required": ["level"]}}
+    },
+    "prices": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input": {
+          "anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}],
+          "description": "Uncached input."
+        },
+        "cached_input_read": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+        "cache_write": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+        "output": {
+          "anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}],
+          "description": "Output (including reasoning if reasoning_billing is included-in-output)."
+        },
+        "reasoning_billing": {"enum": ["included-in-output", "separate", "unknown"]},
+        "reasoning": {
+          "anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}],
+          "description": "Separately billed reasoning price. Use null when separate pricing is unavailable or does not apply."
+        }
+      },
+      "required": [
+        "input",
+        "cached_input_read",
+        "cache_write",
+        "output",
+        "reasoning_billing",
+        "reasoning"
+      ],
+      "if": {
+        "properties": {"reasoning_billing": {"const": "separate"}},
+        "required": ["reasoning_billing"]
+      },
+      "else": {"properties": {"reasoning": {"type": "null"}}}
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "provider": "synthetic-provider",
+  "provider_model_id": "synthetic-model",
+  "effort": {"status": "applicable", "level": "medium"},
+  "currency": "USD",
+  "prices": {
+    "input": 1.4,
+    "cached_input_read": 0.14,
+    "cache_write": null,
+    "output": 5.6,
+    "reasoning_billing": "included-in-output",
+    "reasoning": null
+  },
+  "tiers": {
+    "include_cached_tokens": true,
+    "applies_to": "whole-request",
+    "bands": [
+      {
+        "above_prompt_tokens": 20000,
+        "prices": {
+          "input": 2.8,
+          "cached_input_read": 0.28,
+          "cache_write": null,
+          "output": 11.2,
+          "reasoning_billing": "included-in-output",
+          "reasoning": null
+        }
+      }
+    ]
+  }
+}

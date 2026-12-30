@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Evaluation time",
+  "description": "Explicit time at which to evaluate usage. The caller supplies the timestamp; Sublector does not read the clock.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {"as_of": {"type": "string", "format": "date-time"}},
+  "required": ["as_of"]
+}

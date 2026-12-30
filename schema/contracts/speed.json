@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Model speed",
+  "description": "Speed evidence for one provider model and effort. Omit unmeasured values or use null; neither denotes zero.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "provider": {"type": "string", "pattern": "\\S"},
+    "provider_model_id": {"type": "string", "pattern": "\\S"},
+    "effort": {"$ref": "#/$defs/effort"},
+    "time_per_task_seconds": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {"type": "number", "minimum": 0},
+            "source": {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "Source of this particular measure, such as a URL or a named measurement record."
+            }
+          },
+          "required": ["value", "source"]
+        },
+        {"type": "null"}
+      ]
+    },
+    "output_tokens_per_second": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {"type": "number", "exclusiveMinimum": 0},
+            "source": {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "Source of this particular measure, such as a URL or a named measurement record."
+            }
+          },
+          "required": ["value", "source"]
+        },
+        {"type": "null"}
+      ]
+    },
+    "time_to_first_token_seconds": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "value": {"type": "number", "minimum": 0},
+            "source": {
+              "type": "string",
+              "pattern": "\\S",
+              "description": "Source of this particular measure, such as a URL or a named measurement record."
+            }
+          },
+          "required": ["value", "source"]
+        },
+        {"type": "null"}
+      ]
+    }
+  },
+  "required": ["provider", "provider_model_id", "effort"],
+  "$defs": {
+    "effort": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["applicable", "not-applicable"]},
+        "level": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Source-reported effort level. Use not-applicable only if the model does not offer effort levels; do not substitute an unknown level.",
+          "not": {"enum": ["unknown", "not-applicable"]}
+        }
+      },
+      "required": ["status"],
+      "if": {"properties": {"status": {"const": "applicable"}}, "required": ["status"]},
+      "then": {"required": ["level"]},
+      "else": {"not": {"required": ["level"]}}
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "deployment_id": "synthetic-deployment",
+  "provider_model_id": "synthetic-local-model",
+  "effort": {"status": "not-applicable"},
+  "concurrency_limit": 3,
+  "context_limit_tokens": 9000,
+  "total_output_tokens_per_second_by_concurrency": {"1": 54, "2": 79, "3": 96}
+}

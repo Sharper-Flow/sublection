@@ -38,7 +38,7 @@ One developer has several subscriptions, some pay-per-token accounts, and perhap
 
 A system that dispatches many agents can call Sublector to choose a model and reasoning effort for each role it defines, instead of relying on a hand-maintained table. The system keeps control of dispatch, permissions, and fallbacks; Sublector supplies the ranking and the reasons for it.
 
-> **Status: Design phase.** This repository is in the design and specification phase. No executable code or schema implementations exist yet; the commands, schemas, and workflows below describe planned behavior.
+> **Status: Early development.** `sublector schema` is available. The ranking workflow described below is planned.
 
 ## Problem
 
@@ -67,17 +67,31 @@ While agents can look up current model cards, pricing tables, and benchmark scor
   - Normalized calculation engines to process those retrieved facts reliably.
 - **Composable Math**: Calculation functions will be invokable individually or chained together by agent orchestrators to evaluate single tasks or whole agent fleets.
 
-## Planned Capabilities
+## Capabilities
 
 ### 1. Retrieval Schemas
-Emit machine-readable specifications so agents know what to fetch and in what shape:
-- Subscriptions (fee, billing period, allowance and its unit, reset window, covered models, overage terms)
-- Model rate cards (input, cached input reads, cache writes, output, and reasoning tokens where billed separately), with optional price tiers by prompt size
-- Benchmark points (evaluation and version, index version, reasoning effort, score, scale, and whether higher is better)
-- Speed (time per task, output speed, and time to first token)
-- Self-hosted deployments (concurrency limit, context limit, and measured throughput at each concurrency level)
-- Task token profiles (typical token use per task, including prompt size per request)
-- Current usage (remaining allowance, reset time, and pay-per-token spend against any budget)
+
+`sublector schema --topic <topic>` prints the JSON Schema (Draft 2020-12) for one kind of data. The output for a topic is the same on every run. The calling agent fetches the data; Sublector makes no network calls.
+
+Run from a clone with Go 1.26 or later:
+
+```bash
+go run ./cmd/sublector schema --topic subscription
+```
+
+| Topic | What it describes |
+| --- | --- |
+| `subscription` | Fee, billing period, allowance and its unit, reset window, covered models, and overage terms |
+| `model-rate-card` | Per-million-token rates and optional price tiers by prompt size |
+| `aa-evaluation-point` | An Artificial Analysis score, its scale and direction, evaluation and index versions, and reasoning effort where applicable |
+| `model-identity-mapping` | A provider model and effort mapped to an Artificial Analysis model ID, or marked unmapped |
+| `task-token-profile` | Typical token use by request, including prompt size and any conversion to requests or messages per task |
+| `speed` | Time per task, output speed, and time to first token, with a source for each measurement |
+| `self-hosted-deployment` | Concurrency and context limits, and measured total throughput by concurrency level |
+| `current-usage` | Remaining allowance and reset time, or pay-per-token spend and budget |
+| `evaluation-time` | The caller-supplied time at which to evaluate usage |
+
+Every topic has a [synthetic example](schema/testdata). These payloads use made-up values, not fetched data.
 
 ### 2. Cost per Task
 Compute what one task costs under each way of paying:
@@ -117,7 +131,7 @@ Whether rankings should also vary by slice of work is an open question, explored
 
 ## Planned Workflow Example
 
-Apart from `sublector schema`, command names and flags are illustrative.
+`sublector schema` works today. The rest of this workflow is planned; its command names and flags are illustrative.
 
 ```bash
 # 1. The calling agent asks which data to fetch, and in what shape

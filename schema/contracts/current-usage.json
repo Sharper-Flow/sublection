@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Current usage",
+  "description": "A caller-observed subscription allowance or paygo account snapshot. Unknown remaining usage is never treated as zero.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "observed_at": {"type": "string", "format": "date-time"},
+    "subscription": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subscription_id": {"type": "string", "pattern": "\\S"},
+        "remaining": {"$ref": "#/$defs/remaining"},
+        "resets_at": {
+          "anyOf": [{"type": "string", "format": "date-time"}, {"type": "null"}],
+          "description": "Next reset time when known; null when unavailable."
+        }
+      },
+      "required": ["subscription_id", "remaining", "resets_at"]
+    },
+    "paygo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "account_id": {"type": "string", "pattern": "\\S"},
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "ISO 4217 currency code for all monetary values in this object."
+        },
+        "spend": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Spend so far in the applicable budget period, when known."
+        },
+        "budget": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Budget limit for the same period, when known."
+        }
+      },
+      "required": ["account_id", "currency"]
+    }
+  },
+  "required": ["observed_at"],
+  "oneOf": [{"required": ["subscription"]}, {"required": ["paygo"]}],
+  "$defs": {
+    "remaining": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unit": {"enum": ["tokens", "requests", "messages", "unpublished"]},
+        "amount": {
+          "anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}],
+          "description": "Amount in the stated unit; null means unknown where allowed."
+        }
+      },
+      "required": ["unit", "amount"],
+      "if": {"properties": {"unit": {"const": "unpublished"}}, "required": ["unit"]},
+      "then": {"properties": {"amount": {"type": "null"}}}
+    }
+  }
+}
