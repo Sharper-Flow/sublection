@@ -63,9 +63,9 @@ var compiled = sync.OnceValues(func() (map[string]*jsonschema.Schema, error) {
 	return schemas, nil
 })
 
-// Payload is one of the nine typed retrieval inputs.
+// Payload is a typed retrieval input.
 type Payload interface {
-	Subscription | ModelRateCard | AAEvaluationPoint | ModelIdentityMapping | TaskTokenProfile |
+	Subscription | ModelRateCard | AAEvaluationPoint | SupportingEvidence | ModelIdentityMapping | TaskTokenProfile |
 		Speed | SelfHostedDeployment | CurrentUsage | EvaluationTime
 	topic() string
 }
@@ -158,7 +158,9 @@ func checkRelationships(value any) error {
 			}
 		}
 	case AAEvaluationPoint:
-		return checkScoreScale(value)
+		return checkScoreScale(value.Score, value.Scale)
+	case SupportingEvidence:
+		return checkScoreScale(value.Score, value.Scale)
 	case SelfHostedDeployment:
 		for concurrency := range value.TotalOutputTokensPerSecondByConcurrency {
 			if concurrency > value.ConcurrencyLimit {
@@ -174,12 +176,12 @@ func checkRelationships(value any) error {
 	return nil
 }
 
-func checkScoreScale(point AAEvaluationPoint) error {
-	minimum, maximum := point.Scale.Minimum, point.Scale.Maximum
+func checkScoreScale(value json.Number, scale ScoreScale) error {
+	minimum, maximum := scale.Minimum, scale.Maximum
 	if minimum == nil && maximum == nil {
 		return nil
 	}
-	score, ok := new(big.Rat).SetString(point.Score.String())
+	score, ok := new(big.Rat).SetString(value.String())
 	if !ok {
 		return errors.New("score cannot be compared as an exact number")
 	}

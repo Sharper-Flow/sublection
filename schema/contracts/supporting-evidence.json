@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Supporting benchmark evidence",
+  "description": "One benchmark result from a source other than Artificial Analysis. It does not fill gaps in Artificial Analysis scores or affect rankings.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "benchmark_id": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Stable identifier for the benchmark as run. Distinguish revisions that change the test."
+    },
+    "provider": {"type": "string", "pattern": "\\S"},
+    "provider_model_id": {"type": "string", "pattern": "\\S"},
+    "effort": {"$ref": "#/$defs/effort"},
+    "score": {"type": "number", "description": "Score on the stated scale, within any published bounds."},
+    "scale": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unit": {"type": "string", "pattern": "\\S", "description": "Source-defined score unit or scale label."},
+        "minimum": {"type": "number", "description": "Published lower bound, when defined."},
+        "maximum": {"type": "number", "description": "Published upper bound, when defined."}
+      },
+      "required": ["unit"],
+      "description": "When both bounds are defined, the minimum must be less than the maximum."
+    },
+    "higher_is_better": {"type": "boolean", "description": "True if higher scores are better on this scale; false if lower scores are better."},
+    "test_runner": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Person or organization that ran the benchmark."
+    },
+    "runner_makes_model": {
+      "type": "boolean",
+      "description": "True if the test runner makes the tested model; false if the test runner does not."
+    },
+    "sample_size": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "Number of samples measured to produce this score."
+    },
+    "source_url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://(?:[^/?#@]*@)?[^/?#@:][^/?#@]*(?:[/?#]|$)",
+      "allOf": [
+        {"pattern": "^(?:[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=-]|%[A-Fa-f0-9]{2})+$"}
+      ],
+      "description": "Absolute HTTP or HTTPS URL for the source reporting this result. Sublector does not fetch it."
+    }
+  },
+  "required": [
+    "benchmark_id",
+    "provider",
+    "provider_model_id",
+    "effort",
+    "score",
+    "scale",
+    "higher_is_better",
+    "test_runner",
+    "runner_makes_model",
+    "sample_size",
+    "source_url"
+  ],
+  "$defs": {
+    "effort": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["applicable", "not-applicable"]},
+        "level": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Source-reported effort level. Use not-applicable only if the model does not offer effort levels; do not substitute an unknown level.",
+          "not": {"enum": ["unknown", "not-applicable"]}
+        }
+      },
+      "required": ["status"],
+      "if": {"properties": {"status": {"const": "applicable"}}, "required": ["status"]},
+      "then": {"required": ["level"]},
+      "else": {"not": {"required": ["level"]}}
+    }
+  }
+}

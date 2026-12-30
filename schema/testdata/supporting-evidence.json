@@ -1,0 +1,13 @@
+{
+  "benchmark_id": "synthetic-reasoning-suite-v2",
+  "provider": "synthetic-provider",
+  "provider_model_id": "synthetic-model",
+  "effort": {"status": "applicable", "level": "medium"},
+  "score": 63.500000000000000001,
+  "scale": {"unit": "points", "minimum": 0, "maximum": 100},
+  "higher_is_better": true,
+  "test_runner": "Synthetic Test Lab",
+  "runner_makes_model": false,
+  "sample_size": 24,
+  "source_url": "https://benchmark.example/results/v2"
+}

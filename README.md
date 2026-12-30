@@ -84,6 +84,7 @@ go run ./cmd/sublector schema --topic subscription
 | `subscription` | Fee, billing period, allowance and its unit, reset window, covered models, and overage terms |
 | `model-rate-card` | Per-million-token rates and optional price tiers by prompt size |
 | `aa-evaluation-point` | An Artificial Analysis score, its scale and direction, evaluation and index versions, and reasoning effort where applicable |
+| `supporting-evidence` | A non-Artificial Analysis benchmark result, with who ran the test, whether they make the model, sample size, reasoning effort where applicable, and source URL. It never fills a missing Artificial Analysis score or affects ranking. |
 | `model-identity-mapping` | A provider model and effort mapped to an Artificial Analysis model ID, or marked unmapped |
 | `task-token-profile` | Typical token use by request, including prompt size and any conversion to requests or messages per task |
 | `speed` | Time per task, output speed, and time to first token, with a source for each measurement |

@@ -134,6 +134,24 @@ type AAEvaluationPoint struct {
 
 func (AAEvaluationPoint) topic() string { return "aa-evaluation-point" }
 
+// SupportingEvidence records a non-Artificial Analysis benchmark result.
+// It neither substitutes for an AAEvaluationPoint nor affects rankings.
+type SupportingEvidence struct {
+	BenchmarkID      string      `json:"benchmark_id"`
+	Provider         string      `json:"provider"`
+	ProviderModelID  string      `json:"provider_model_id"`
+	Effort           Effort      `json:"effort"`
+	Score            json.Number `json:"score"`
+	Scale            ScoreScale  `json:"scale"`
+	HigherIsBetter   bool        `json:"higher_is_better"`
+	TestRunner       string      `json:"test_runner"`
+	RunnerMakesModel bool        `json:"runner_makes_model"`
+	SampleSize       Count       `json:"sample_size"`
+	SourceURL        string      `json:"source_url"`
+}
+
+func (SupportingEvidence) topic() string { return "supporting-evidence" }
+
 type ScoreScale struct {
 	Unit    string       `json:"unit"`
 	Minimum *json.Number `json:"minimum,omitempty"`

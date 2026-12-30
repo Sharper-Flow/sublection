@@ -21,6 +21,7 @@ func TestSchemaCommand(t *testing.T) {
 	for _, topic := range []string{
 		"subscription", "model-rate-card", "aa-evaluation-point", "model-identity-mapping",
 		"task-token-profile", "speed", "self-hosted-deployment", "current-usage", "evaluation-time",
+		"supporting-evidence",
 	} {
 		t.Run(topic, func(t *testing.T) {
 			args := []string{"schema", "--topic", topic}
