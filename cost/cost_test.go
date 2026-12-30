@@ -237,6 +237,38 @@ func TestSubscriptionUnknownOrZeroConsumption(t *testing.T) {
 	assertReset(t, got.ResetsAt)
 }
 
+func TestSubscriptionUsesRateCardOnlyForIdentity(t *testing.T) {
+	in := planInput("tokens", "124", "3")
+	in.RateCard = paygo(in.Profile, schema.TokenPrices{Input: number("100")}).RateCard
+	in.Speed = remoteSpeed()
+	in.Subscription.CoveredModels = append(in.Subscription.CoveredModels, "other-model")
+
+	// The task uses 62 of 124 tokens. The plan charges EUR 3 for the allowance.
+	got := result(t, in)
+	assertDecimal(t, got.Amount, "1.5")
+	assertDecimal(t, got.TimePerTaskSeconds, "12")
+	if got.Currency != "EUR" {
+		t.Fatalf("currency = %q, want EUR despite the USD rate card", got.Currency)
+	}
+
+	t.Run("different covered speed model", func(t *testing.T) {
+		in.Speed.ProviderModelID = "other-model"
+		assertUnknown(t, result(t, in).TimePerTaskSeconds, "does not match")
+	})
+	t.Run("different speed effort", func(t *testing.T) {
+		in.Speed.ProviderModelID = in.RateCard.ProviderModelID
+		in.Speed.Effort.Level = "other"
+		assertUnknown(t, result(t, in).TimePerTaskSeconds, "does not match")
+	})
+	t.Run("uncovered rate card model", func(t *testing.T) {
+		in.RateCard.ProviderModelID = "uncovered-model"
+		_, err := cost.Calculate(in)
+		if err == nil || !strings.Contains(err.Error(), "not covered") {
+			t.Fatalf("error = %v, want rate card coverage error", err)
+		}
+	})
+}
+
 func TestSubscriptionSnapshotFreshness(t *testing.T) {
 	for _, tc := range []struct {
 		name, balanceReason string

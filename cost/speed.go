@@ -16,14 +16,11 @@ func remoteTime(in Input) Value[Decimal] {
 	if !validEffort(speed.Effort) || strings.TrimSpace(speed.ProviderModelID) == "" {
 		return unknown[Decimal]("speed evidence model or effort is invalid")
 	}
-	switch in.CostType {
-	case PayPerToken:
-		rate := in.RateCard
+	if rate := in.RateCard; rate != nil {
 		if speed.Provider != rate.Provider || speed.ProviderModelID != rate.ProviderModelID || speed.Effort != rate.Effort {
 			return unknown[Decimal]("speed evidence does not match rate card provider, model, and effort")
 		}
-	case Subscription:
-		plan := in.Subscription
+	} else if plan := in.Subscription; plan != nil {
 		if speed.Provider != plan.Provider || !slices.Contains(plan.CoveredModels, speed.ProviderModelID) {
 			return unknown[Decimal]("speed evidence does not match the subscription provider and a covered model")
 		}

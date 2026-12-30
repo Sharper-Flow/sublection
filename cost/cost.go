@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,8 +21,8 @@ const (
 )
 
 // Input takes one cost route and its decoded terms. Concurrency applies only
-// to SelfHosted. Speed is optional remote evidence; for subscriptions the
-// caller selects evidence for the desired covered model and effort.
+// to SelfHosted. A subscription may take a rate card to identify a covered
+// model and effort for speed evidence; the card does not affect plan charges.
 type Input struct {
 	CostType       CostType
 	Profile        schema.TaskTokenProfile
@@ -127,11 +128,19 @@ func validateRoute(in Input) error {
 		}
 	case Subscription:
 		plan := in.Subscription
-		if in.RateCard != nil || plan == nil || in.Deployment != nil || in.Concurrency != 0 {
-			return fmt.Errorf("subscription requires only a subscription and no concurrency")
+		if plan == nil || in.Deployment != nil || in.Concurrency != 0 {
+			return fmt.Errorf("subscription requires a plan and no deployment or concurrency")
 		}
 		if strings.TrimSpace(plan.Provider) == "" || strings.TrimSpace(plan.SubscriptionID) == "" || !currencyCode.MatchString(plan.Fee.Currency) {
 			return fmt.Errorf("invalid subscription identity or currency")
+		}
+		if rate := in.RateCard; rate != nil {
+			if strings.TrimSpace(rate.ProviderModelID) == "" || !validEffort(rate.Effort) {
+				return fmt.Errorf("invalid rate card model or effort")
+			}
+			if rate.Provider != plan.Provider || !slices.Contains(plan.CoveredModels, rate.ProviderModelID) {
+				return fmt.Errorf("rate card provider %q and model %q are not covered by the subscription", rate.Provider, rate.ProviderModelID)
+			}
 		}
 		if usage := in.CurrentUsage; usage != nil && (usage.Subscription == nil || usage.Paygo != nil) {
 			return fmt.Errorf("subscription requires subscription current usage")
