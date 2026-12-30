@@ -24,6 +24,14 @@ func writeCostFixture(t *testing.T, text string) string {
 }
 
 func TestCostCommandRoutes(t *testing.T) {
+	card := writeCostFixture(t, `{
+		"provider":"synthetic-provider", "provider_model_id":"synthetic-model",
+		"effort":{"status":"applicable","level":"medium"}, "currency":"USD",
+		"prices":{
+			"input":2, "cached_input_read":2, "cache_write":2, "output":2,
+			"reasoning_billing":"included-in-output", "reasoning":null
+		}
+	}`)
 	plan := writeCostFixture(t, `{
 		"subscription_id":"synthetic-plan", "provider":"synthetic-provider",
 		"fee":{"amount":23,"currency":"EUR"},
@@ -41,7 +49,12 @@ func TestCostCommandRoutes(t *testing.T) {
 		options                                                  []string
 	}{
 		{
-			name: "pay per token", route: "pay-per-token", amount: "null", currency: "USD", seconds: "8.5",
+			// The profile uses 27,475 billable tokens at USD 2 per million.
+			name: "pay per token with known price", route: "pay-per-token", amount: "0.05495", currency: "USD", seconds: "8.5",
+			options: []string{"--rate-card", card, "--speed", costFixture("speed")},
+		},
+		{
+			name: "pay per token with missing price", route: "pay-per-token", amount: "null", currency: "USD", seconds: "8.5",
 			options: []string{"--rate-card", costFixture("model-rate-card"), "--speed", costFixture("speed")},
 		},
 		{
