@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Artificial Analysis evaluation point",
+  "description": "One score from Artificial Analysis. Supply version, scale and effort from evidence, not estimates; a free endpoint response alone may not contain them.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "aa_model_id": {"type": "string", "pattern": "\\S"},
+    "effort": {"$ref": "#/$defs/effort"},
+    "kind": {"enum": ["benchmark", "index"]},
+    "evaluation_id": {"type": "string", "pattern": "\\S"},
+    "evaluation_version": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "Version of this evaluation, distinct from the index version."
+    },
+    "index_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Full source-verified index version (major.minor.patch); the free API's major.minor value is not sufficient."
+    },
+    "score": {
+      "type": "number",
+      "description": "Score on the stated scale, within any published bounds."
+    },
+    "scale": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unit": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Source-defined score unit or scale label."
+        },
+        "minimum": {"type": "number", "description": "Published lower bound, when defined."},
+        "maximum": {"type": "number", "description": "Published upper bound, when defined."}
+      },
+      "required": ["unit"],
+      "description": "When both bounds are defined, the minimum must be less than the maximum."
+    },
+    "higher_is_better": {"type": "boolean"}
+  },
+  "required": [
+    "aa_model_id",
+    "effort",
+    "kind",
+    "evaluation_id",
+    "evaluation_version",
+    "score",
+    "scale",
+    "higher_is_better"
+  ],
+  "if": {"properties": {"kind": {"const": "index"}}, "required": ["kind"]},
+  "then": {"required": ["index_version"]},
+  "else": {"not": {"required": ["index_version"]}},
+  "$defs": {
+    "effort": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["applicable", "not-applicable"]},
+        "level": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Source-reported effort level. Use not-applicable only if the model does not offer effort levels; do not substitute an unknown level.",
+          "not": {"enum": ["unknown", "not-applicable"]}
+        }
+      },
+      "required": ["status"],
+      "if": {"properties": {"status": {"const": "applicable"}}, "required": ["status"]},
+      "then": {"required": ["level"]},
+      "else": {"not": {"required": ["level"]}}
+    }
+  }
+}

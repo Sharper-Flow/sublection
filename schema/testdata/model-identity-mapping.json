@@ -1,0 +1,7 @@
+{
+  "provider": "synthetic-provider",
+  "provider_model_id": "synthetic-model",
+  "effort": {"status": "applicable", "level": "medium"},
+  "status": "mapped",
+  "aa_model_id": "synthetic-aa-id"
+}

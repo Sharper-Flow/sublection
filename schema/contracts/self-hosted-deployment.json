@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Self-hosted deployment",
+  "description": "Limits and observed total output throughput for one self-hosted model and effort.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "deployment_id": {"type": "string", "pattern": "\\S"},
+    "provider_model_id": {"type": "string", "pattern": "\\S"},
+    "effort": {"$ref": "#/$defs/effort"},
+    "concurrency_limit": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "context_limit_tokens": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+    "total_output_tokens_per_second_by_concurrency": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"pattern": "^[1-9][0-9]*$"},
+      "additionalProperties": {"type": "number", "exclusiveMinimum": 0},
+      "description": "Provide exactly one measurement for each integer concurrency from 1 through concurrency_limit. Sublector checks the key range and number of measurements when decoding. Values are total output tokens per second across concurrent requests, not per-request throughput."
+    }
+  },
+  "required": [
+    "deployment_id",
+    "provider_model_id",
+    "effort",
+    "concurrency_limit",
+    "context_limit_tokens",
+    "total_output_tokens_per_second_by_concurrency"
+  ],
+  "$defs": {
+    "effort": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["applicable", "not-applicable"]},
+        "level": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Source-reported effort level. Use not-applicable only if the model does not offer effort levels; do not substitute an unknown level.",
+          "not": {"enum": ["unknown", "not-applicable"]}
+        }
+      },
+      "required": ["status"],
+      "if": {"properties": {"status": {"const": "applicable"}}, "required": ["status"]},
+      "then": {"required": ["level"]},
+      "else": {"not": {"required": ["level"]}}
+    }
+  }
+}

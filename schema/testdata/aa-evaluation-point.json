@@ -1,0 +1,11 @@
+{
+  "aa_model_id": "synthetic-aa-id",
+  "effort": {"status": "applicable", "level": "medium"},
+  "kind": "index",
+  "evaluation_id": "synthetic-index-id",
+  "evaluation_version": "synthetic-revision-4",
+  "index_version": "7.3.2",
+  "score": 63.5,
+  "scale": {"unit": "points", "minimum": 0, "maximum": 100},
+  "higher_is_better": true
+}

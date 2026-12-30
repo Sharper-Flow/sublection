@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Model rate card",
+  "description": "Pay-per-token prices for one provider model and effort. Amounts are per million tokens; null rates are unavailable, not zero.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "provider": {"type": "string", "pattern": "\\S"},
+    "provider_model_id": {"type": "string", "pattern": "\\S"},
+    "effort": {"$ref": "#/$defs/effort"},
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "description": "ISO 4217 currency code for all monetary values in this object."
+    },
+    "prices": {"$ref": "#/$defs/prices"},
+    "tiers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "include_cached_tokens": {
+          "type": "boolean",
+          "description": "Whether both cached-input reads and cache writes count toward prompt thresholds."
+        },
+        "applies_to": {
+          "enum": ["whole-request", "excess-only"],
+          "description": "Whole-request uses the highest triggered band for the entire request, or base prices if none triggers. Excess-only allocates prompt tokens across bands and uses the explicit excess_only rule."
+        },
+        "excess_only": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Provider-stated allocation. For each request, group all counted prompt tokens by class in prompt_token_order. Base prices consume up to the first threshold from the head of that sequence. Each band consumes the next tokens, through the next threshold or the end of the prompt. Excluded cached-read and cache-write tokens stay at their base prices.",
+          "properties": {
+            "prompt_token_order": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": {"enum": ["input", "cached_input_read", "cache_write"]},
+              "description": "Class allocation order from base to higher bands. Use all three classes when cached tokens count, otherwise only input."
+            },
+            "output_rate": {
+              "enum": ["base", "highest-triggered-band"],
+              "description": "Selects the rate for all output and whether reasoning is included, using that price set's reasoning_billing. Use the base rate if no band triggers."
+            },
+            "reasoning_rate": {
+              "enum": ["base", "highest-triggered-band"],
+              "description": "Selects the reasoning price when the output price set identifies reasoning as separately billed. Use base if no band triggers. Reasoning included in output follows output_rate."
+            }
+          },
+          "required": ["prompt_token_order", "output_rate", "reasoning_rate"]
+        },
+        "bands": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "above_prompt_tokens": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+                "description": "Exclusive threshold in prompt tokens. List bands in strictly increasing threshold order."
+              },
+              "prices": {"$ref": "#/$defs/prices"}
+            },
+            "required": ["above_prompt_tokens", "prices"]
+          },
+          "description": "Optional schedule, above the base prices. Thresholds must increase."
+        }
+      },
+      "required": ["include_cached_tokens", "applies_to", "bands"],
+      "if": {"properties": {"applies_to": {"const": "excess-only"}}},
+      "then": {
+        "required": ["excess_only"],
+        "if": {"properties": {"include_cached_tokens": {"const": false}}},
+        "then": {
+          "properties": {
+            "excess_only": {"properties": {"prompt_token_order": {"const": ["input"]}}}
+          }
+        },
+        "else": {
+          "properties": {
+            "excess_only": {"properties": {"prompt_token_order": {"minItems": 3}}}
+          }
+        }
+      },
+      "else": {"not": {"required": ["excess_only"]}}
+    }
+  },
+  "required": ["provider", "provider_model_id", "effort", "currency", "prices"],
+  "$defs": {
+    "effort": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["applicable", "not-applicable"]},
+        "level": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Source-reported effort level. Use not-applicable only if the model does not offer effort levels; do not substitute an unknown level.",
+          "not": {"enum": ["unknown", "not-applicable"]}
+        }
+      },
+      "required": ["status"],
+      "if": {"properties": {"status": {"const": "applicable"}}, "required": ["status"]},
+      "then": {"required": ["level"]},
+      "else": {"not": {"required": ["level"]}}
+    },
+    "prices": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input": {
+          "anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}],
+          "description": "Uncached input."
+        },
+        "cached_input_read": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+        "cache_write": {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]},
+        "output": {
+          "anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}],
+          "description": "Output (including reasoning if reasoning_billing is included-in-output)."
+        },
+        "reasoning_billing": {"enum": ["included-in-output", "separate", "unknown"]},
+        "reasoning": {
+          "anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}],
+          "description": "Separately billed reasoning price. Use null when separate pricing is unavailable or does not apply."
+        }
+      },
+      "required": [
+        "input",
+        "cached_input_read",
+        "cache_write",
+        "output",
+        "reasoning_billing",
+        "reasoning"
+      ],
+      "if": {
+        "properties": {"reasoning_billing": {"const": "separate"}},
+        "required": ["reasoning_billing"]
+      },
+      "else": {"properties": {"reasoning": {"type": "null"}}}
+    }
+  }
+}

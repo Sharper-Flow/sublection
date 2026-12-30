@@ -1,0 +1,10 @@
+{
+  "subscription_id": "synthetic-plan",
+  "provider": "synthetic-provider",
+  "fee": {"amount": 23, "currency": "USD"},
+  "billing_period": {"count": 1, "unit": "month"},
+  "allowance": {"unit": "messages", "amount": 420},
+  "reset_window": {"kind": "rolling", "count": 6, "unit": "hour"},
+  "covered_models": ["synthetic-model"],
+  "overage": {"mode": "blocked"}
+}

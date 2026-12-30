@@ -1,0 +1,23 @@
+{
+  "profile_id": "synthetic-workloads:review-v1",
+  "agent_id": "synthetic-agent",
+  "request_groups": [
+    {
+      "count": 2,
+      "input_tokens": 1000,
+      "cached_input_read_tokens": 100,
+      "cache_write_tokens": 200,
+      "output_tokens": 200,
+      "reasoning_tokens": 25
+    },
+    {
+      "count": 1,
+      "input_tokens": 18000,
+      "cached_input_read_tokens": 6000,
+      "cache_write_tokens": 0,
+      "output_tokens": 350,
+      "reasoning_tokens": 75
+    }
+  ],
+  "allowance_conversion": {"requests_per_task": 3, "messages_per_task": 5}
+}
