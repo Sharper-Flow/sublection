@@ -312,6 +312,85 @@ func TestSubscriptionSnapshotFreshness(t *testing.T) {
 	assertUnknown(t, got.ResetsAt, "unavailable")
 }
 
+func TestSubscriptionSnapshotOlderThanResetWindow(t *testing.T) {
+	const max = 9007199254740991
+	// Observations are 12 hours old unless a case supplies another time.
+	for _, tc := range []struct {
+		name, observed string
+		window         *schema.ResetWindow
+		known          bool
+	}{
+		{"unpublished", "", nil, true},
+		{"shorter", "", &schema.ResetWindow{Kind: "fixed", Period: schema.Period{Count: 6, Unit: "hour"}}, false},
+		{"equal", "", &schema.ResetWindow{Kind: "rolling", Period: schema.Period{Count: 12, Unit: "hour"}}, false},
+		{"longer", "", &schema.ResetWindow{Kind: "fixed", Period: schema.Period{Count: 13, Unit: "hour"}}, true},
+		{"largest hours", "", &schema.ResetWindow{Kind: "fixed", Period: schema.Period{Count: max, Unit: "hour"}}, true},
+		{"largest years", "", &schema.ResetWindow{Kind: "fixed", Period: schema.Period{Count: max, Unit: "year"}}, true},
+		{"day elapsed", "2026-02-01T00:00:00Z", &schema.ResetWindow{Kind: "fixed", Period: schema.Period{Count: 1, Unit: "day"}}, false},
+		{"week pending", "2026-01-26T00:00:01Z", &schema.ResetWindow{Kind: "fixed", Period: schema.Period{Count: 1, Unit: "week"}}, true},
+		{"week elapsed", "2026-01-26T00:00:00Z", &schema.ResetWindow{Kind: "fixed", Period: schema.Period{Count: 1, Unit: "week"}}, false},
+		{"month pending", "2026-01-02T00:00:01Z", &schema.ResetWindow{Kind: "fixed", Period: schema.Period{Count: 1, Unit: "month"}}, true},
+		{"month elapsed", "2026-01-02T00:00:00Z", &schema.ResetWindow{Kind: "fixed", Period: schema.Period{Count: 1, Unit: "month"}}, false},
+		{"year elapsed", "2025-02-02T00:00:00Z", &schema.ResetWindow{Kind: "fixed", Period: schema.Period{Count: 1, Unit: "year"}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := planInput("tokens", "124", "3")
+			in.Subscription.ResetWindow = tc.window
+			attachQuota(&in, "0")
+			if tc.observed != "" {
+				in.CurrentUsage.ObservedAt = tc.observed
+			}
+			// A supplied next reset settles whether the balance still applies.
+			assertTasks(t, result(t, in).TasksRemaining, "0")
+
+			in.CurrentUsage.Subscription.ResetsAt = nil
+			got := result(t, in)
+			assertDecimal(t, got.Amount, "1.5")
+			assertUnknown(t, got.ResetsAt, "")
+			if tc.known {
+				assertTasks(t, got.TasksRemaining, "0")
+			} else {
+				assertUnknown(t, got.TasksRemaining, "reset window")
+			}
+		})
+	}
+}
+
+func TestSubscriptionSnapshotAtShorterCalendarBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name, unit, observed, before, boundary, reset string
+	}{
+		{"month end", "month", "2026-01-31T12:00:00Z", "2026-02-28T11:59:59Z", "2026-02-28T12:00:00Z", "2026-03-03T12:00:00Z"},
+		{"leap day", "year", "2024-02-29T12:00:00Z", "2025-02-28T11:59:59Z", "2025-02-28T12:00:00Z", "2025-03-01T12:00:00Z"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := planInput("tokens", "124", "3")
+			in.Subscription.ResetWindow = &schema.ResetWindow{Kind: "fixed", Period: schema.Period{Count: 1, Unit: tc.unit}}
+			attachQuota(&in, "186")
+			in.CurrentUsage.ObservedAt = tc.observed
+			in.CurrentUsage.Subscription.ResetsAt = nil
+			in.EvaluationTime.AsOf = tc.before
+			assertTasks(t, result(t, in).TasksRemaining, "3")
+
+			in.EvaluationTime.AsOf = tc.boundary
+			t.Run("no exact reset", func(t *testing.T) {
+				got := result(t, in)
+				assertDecimal(t, got.Amount, "1.5")
+				assertUnknown(t, got.ResetsAt, "unavailable")
+				assertUnknown(t, got.TasksRemaining, "may predate a reset")
+			})
+			t.Run("exact reset still ahead", func(t *testing.T) {
+				in.CurrentUsage.Subscription.ResetsAt = &tc.reset
+				got := result(t, in)
+				assertTasks(t, got.TasksRemaining, "3")
+				if got.ResetsAt.Value == nil || got.ResetsAt.Value.Format(time.RFC3339) != tc.reset {
+					t.Fatalf("got %+v, want exact reset %s", got.ResetsAt, tc.reset)
+				}
+			})
+		})
+	}
+}
+
 func TestSubscriptionSnapshotAcceptsRFC3339Lowercase(t *testing.T) {
 	in := planInput("tokens", "124", "3")
 	usage, err := schema.Decode[schema.CurrentUsage]([]byte(`{

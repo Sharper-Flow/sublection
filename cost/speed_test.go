@@ -27,8 +27,10 @@ func TestRemoteSpeedUsesExactProfileThenThroughput(t *testing.T) {
 	in.Speed.TimePerTaskSeconds.TaskProfileID = "test:other-task"
 	// Two requests generate 28 output tokens total and each has first-token latency.
 	assertDecimal(t, result(t, in).TimePerTaskSeconds, "7.5")
-	in.Speed.TimeToFirstTokenSeconds = nil
+	in.Speed.TimeToFirstTokenSeconds = &schema.SpeedMeasure{Value: "0", Source: "synthetic"}
 	assertDecimal(t, result(t, in).TimePerTaskSeconds, "7")
+	in.Speed.TimeToFirstTokenSeconds = nil // Unmeasured latency is not zero.
+	assertUnknown(t, result(t, in).TimePerTaskSeconds, "time to first token")
 	in.Speed.OutputTokensPerSecond = nil
 	assertUnknown(t, result(t, in).TimePerTaskSeconds, "different task profile")
 	in.Speed.TimePerTaskSeconds = nil

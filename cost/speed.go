@@ -45,16 +45,19 @@ func remoteTime(in Input) Value[Decimal] {
 		return unknown[Decimal]("output throughput is invalid")
 	}
 
+	// The speed contract says an unmeasured value does not denote zero.
+	if speed.TimeToFirstTokenSeconds == nil {
+		return unknown[Decimal]("time to first token is unavailable")
+	}
+	ttft, ok := nonnegativeDecimal(string(speed.TimeToFirstTokenSeconds.Value))
+	if !ok {
+		return unknown[Decimal]("time to first token is invalid")
+	}
+
 	seconds := new(big.Rat).SetInt(taskTotal(in.Profile, generatedTokens))
 	seconds.Quo(seconds, throughput)
-	if speed.TimeToFirstTokenSeconds != nil {
-		ttft, ok := nonnegativeDecimal(string(speed.TimeToFirstTokenSeconds.Value))
-		if !ok {
-			return unknown[Decimal]("time to first token is invalid")
-		}
-		requests := taskTotal(in.Profile, func(schema.RequestGroup) schema.Count { return 1 })
-		seconds.Add(seconds, ttft.Mul(ttft, new(big.Rat).SetInt(requests)))
-	}
+	requests := taskTotal(in.Profile, func(schema.RequestGroup) schema.Count { return 1 })
+	seconds.Add(seconds, ttft.Mul(ttft, new(big.Rat).SetInt(requests)))
 	return known(Decimal{seconds})
 }
 

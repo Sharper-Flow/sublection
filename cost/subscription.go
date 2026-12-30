@@ -99,6 +99,8 @@ func subscriptionQuota(in Input, consumption Value[big.Int]) (Value[big.Int], Va
 			return unknownQuota("usage reset is at or before evaluation time")
 		}
 		reset = known(t)
+	} else if resetWindowMayHaveElapsed(in.Subscription.ResetWindow, observed, asOf) {
+		return unknown[big.Int]("usage observation may predate a reset based on the published reset window; no reset time was supplied"), reset
 	}
 
 	if usage.Remaining.Unit != in.Subscription.Allowance.Unit {
@@ -119,6 +121,44 @@ func subscriptionQuota(in Input, consumption Value[big.Int]) (Value[big.Int], Va
 	}
 	ratio := remaining.Quo(remaining, new(big.Rat).SetInt(consumption.Value))
 	return known(*new(big.Int).Quo(ratio.Num(), ratio.Denom())), reset
+}
+
+// resetWindowMayHaveElapsed checks the earliest full-window boundary without
+// assuming the provider's reset calendar.
+func resetWindowMayHaveElapsed(window *schema.ResetWindow, observed, asOf time.Time) bool {
+	// Timestamps have four-digit years, so no longer window can elapse. The
+	// bound also keeps the calendar arithmetic below from overflowing.
+	const maxHours = 10_000 * 366 * 24
+	if window == nil || window.Count <= 0 || window.Count > maxHours {
+		return false
+	}
+	count := int(window.Count)
+	var end time.Time
+	switch window.Unit {
+	case "hour":
+		end = observed.AddDate(0, 0, count/24).Add(time.Duration(count%24) * time.Hour)
+	case "day":
+		end = observed.AddDate(0, 0, count)
+	case "week":
+		end = observed.AddDate(0, 0, 7*count)
+	case "month":
+		end = addCalendarWindow(observed, 0, count)
+	case "year":
+		end = addCalendarWindow(observed, count, 0)
+	default:
+		return false
+	}
+	return !end.After(asOf)
+}
+
+func addCalendarWindow(observed time.Time, years, months int) time.Time {
+	end := observed.AddDate(years, months, 0)
+	if end.Day() != observed.Day() {
+		// AddDate overflowed into the following month. Use the last day
+		// of the target month as the earlier possible boundary.
+		return end.AddDate(0, 0, -end.Day())
+	}
+	return end
 }
 
 // The retrieval contracts accept lowercase t and z. Go's parser requires
