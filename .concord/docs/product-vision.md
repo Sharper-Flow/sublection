@@ -30,7 +30,6 @@ Added 2026-12-29:
 ## Still open
 
 - How strongly to favor an allowance that is about to reset
-- The final list of role types
 - The default deal thresholds
 - Whether to accept benchmark results from sources other than Artificial Analysis, and how to show them
 - Whether rankings should also vary by slice of work ([planning note](../../.planning/slice-model-selection.md))

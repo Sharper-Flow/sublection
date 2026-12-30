@@ -1,0 +1,16 @@
+[
+  {"role_id": "lead", "description": "Coordinates several workstreams that must land in order for a release."},
+  {"role_id": "product-planning", "description": "Turns incoming feature requests into scoped backlog items and orders them."},
+  {"role_id": "architecture", "description": "Chooses a storage design and plans a migration."},
+  {"role_id": "advisor", "description": "Gives a second opinion before a team commits to a proposal."},
+  {"role_id": "implement-heavy", "description": "Investigates intermittent job failures and repairs the queue behavior."},
+  {"role_id": "implement-normal", "description": "Adds one report filter and the tests for its behavior."},
+  {"role_id": "implement-light", "description": "Normalizes the header row in a CSV export."},
+  {"role_id": "review", "description": "Checks a patch against its acceptance criteria and explains discrepancies."},
+  {"role_id": "verify", "description": "Runs a named smoke suite and reports each failed check."},
+  {"role_id": "repository-exploration", "description": "Traces which code paths write a given configuration setting."},
+  {"role_id": "documentation-lookup", "description": "Checks a library's reference for the default timeout on a call."},
+  {"role_id": "external-research", "description": "Compares published studies and libraries for a proposed feature."},
+  {"role_id": "prose", "description": "Writes an onboarding guide for new readers."},
+  {"role_id": "ui-design", "description": "Designs the layout and keyboard interactions of a settings panel."}
+]

@@ -88,7 +88,12 @@ Compute what one task costs under each way of paying:
 When the inputs cannot support a cost, the result is an explicit unknown with the reason, never a silent estimate.
 
 ### 3. Role Types
-Provide a versioned catalog of role types, each with a description, default benchmarks, and default weights. The calling agent maps each of its user's agents to a role type and may adjust the weights freely. Each role type is marked as blocking (another agent waits on its result) or background, because speed matters more when something is waiting. The list of role types is not final.
+
+`sublector roles` prints the versioned catalog as deterministic JSON without network access. The catalog gives the Artificial Analysis Intelligence Index version and, for each role, a stable ID, description, scheduling default, and weighted benchmark defaults.
+
+Match each agent's duties to a role description. A **blocking** default means the caller normally waits for the result; a **background** default means the caller normally continues other work. The caller can override the mark or benchmark weights per agent. The caller chooses a role, not its internal capabilities.
+
+The benchmark identities come from the [Artificial Analysis Intelligence Index v5.1.1 methodology](https://artificialanalysis.ai/methodology/intelligence-benchmarking). The weights are Sublector's starting points, not Artificial Analysis scores or composite weights. The index does not directly measure technical architecture, independent review, repository lookup speed, or UI design. The defaults for those duties use related benchmark tasks as proxies.
 
 ### 4. Model Ranking
 Rank every eligible candidate for each agent:
