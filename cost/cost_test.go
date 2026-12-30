@@ -252,6 +252,8 @@ func TestSubscriptionSnapshotFreshness(t *testing.T) {
 		{"reset at evaluation", "at or before", func(in *cost.Input) { in.EvaluationTime.AsOf = nextReset }, false},
 		{"reset in the past", "at or before", func(in *cost.Input) { in.EvaluationTime.AsOf = "2026-02-04T00:00:00Z" }, false},
 		{"malformed reset", "timestamp", func(in *cost.Input) { *in.CurrentUsage.Subscription.ResetsAt = "bad" }, false},
+		{"invalid reset offset", "timestamp", func(in *cost.Input) { *in.CurrentUsage.Subscription.ResetsAt = "2026-02-04T00:00:00+24:00" }, false},
+		{"comma in observation fraction", "timestamp", func(in *cost.Input) { in.CurrentUsage.ObservedAt = "2026-02-02T00:00:00,0000000001Z" }, false},
 		{"subnanosecond future observation", "timestamp", func(in *cost.Input) { in.CurrentUsage.ObservedAt = "2026-02-02T00:00:00.0000000001Z" }, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -276,6 +278,27 @@ func TestSubscriptionSnapshotFreshness(t *testing.T) {
 	got := result(t, in)
 	assertTasks(t, got.TasksRemaining, "0")
 	assertUnknown(t, got.ResetsAt, "unavailable")
+}
+
+func TestSubscriptionSnapshotAcceptsRFC3339Lowercase(t *testing.T) {
+	in := planInput("tokens", "124", "3")
+	usage, err := schema.Decode[schema.CurrentUsage]([]byte(`{
+		"observed_at":"2026-02-01t12:00:00z",
+		"subscription":{"subscription_id":"plan","remaining":{"unit":"tokens","amount":186},"resets_at":"2026-02-03t00:00:00z"}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	evaluation, err := schema.Decode[schema.EvaluationTime]([]byte(`{"as_of":"2026-02-01t22:00:00-02:00"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.CurrentUsage = &usage
+	in.EvaluationTime = &evaluation
+	got := result(t, in)
+	assertDecimal(t, got.Amount, "1.5")
+	assertTasks(t, got.TasksRemaining, "3")
+	assertReset(t, got.ResetsAt)
 }
 
 func TestExactLargeCountsAndBalances(t *testing.T) {

@@ -2,6 +2,7 @@ package cost
 
 import (
 	"math/big"
+	"regexp"
 	"strings"
 	"time"
 
@@ -120,10 +121,17 @@ func subscriptionQuota(in Input, consumption Value[big.Int]) (Value[big.Int], Va
 	return known(*new(big.Int).Quo(ratio.Num(), ratio.Denom())), reset
 }
 
+// The retrieval contracts accept lowercase t and z. Go's parser requires
+// uppercase but accepts other forms that are not RFC 3339.
+var timestampLiteral = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$`)
+
 // time.Time cannot represent leap seconds or fractions finer than a
 // nanosecond. Do not infer freshness from a silently truncated timestamp.
 func parseTimestamp(s string) (time.Time, bool) {
-	t, err := time.Parse(time.RFC3339Nano, s)
+	if !timestampLiteral.MatchString(s) {
+		return time.Time{}, false
+	}
+	t, err := time.ParseInLocation(time.RFC3339Nano, strings.ToUpper(s), time.UTC)
 	if err != nil {
 		return time.Time{}, false
 	}
