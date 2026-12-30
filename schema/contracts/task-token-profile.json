@@ -5,6 +5,11 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "profile_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "description": "Caller-assigned workload ID in namespace:local-id form. Reuse it for the unchanged workload; issue a distinct profile ID when the workload changes, even for the same agent."
+    },
     "agent_id": {"type": "string", "pattern": "\\S"},
     "request_groups": {
       "type": "array",
@@ -71,5 +76,5 @@
       "minProperties": 1
     }
   },
-  "required": ["agent_id", "request_groups"]
+  "required": ["profile_id", "agent_id", "request_groups"]
 }

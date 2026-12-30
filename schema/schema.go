@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io/fs"
 	"math/big"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -71,16 +73,21 @@ type Payload interface {
 // Decode validates one JSON payload against the schema emitted for T, then
 // decodes it and checks relationships between fields. If an object repeats
 // a member name, the last value replaces earlier values for that member.
+// Before schema validation, Decode limits each JSON number to 1024 characters
+// and any exponent to the inclusive range [-1024, 1024].
 func Decode[T Payload](data []byte) (T, error) {
 	var zero T
 	topic := zero.topic()
-	schemas, err := compiled()
-	if err != nil {
-		return zero, err
-	}
 	value, err := jsonschema.UnmarshalJSON(bytes.NewReader(data))
 	if err != nil {
 		return zero, fmt.Errorf("read %s payload: %w", topic, err)
+	}
+	if !numbersWithinLimits(value) {
+		return zero, fmt.Errorf("read %s payload: %w", topic, errNumberLimit)
+	}
+	schemas, err := compiled()
+	if err != nil {
+		return zero, err
 	}
 	if err := schemas[topic].Validate(value); err != nil {
 		return zero, err
@@ -99,6 +106,43 @@ func Decode[T Payload](data []byte) (T, error) {
 		return zero, fmt.Errorf("validate %s payload: %w", topic, err)
 	}
 	return result, nil
+}
+
+const numberLimit = 1024
+
+var errNumberLimit = fmt.Errorf("JSON number exceeds %d characters or exponent magnitude %d", numberLimit, numberLimit)
+
+// The validator turns numeric values into big.Rat values without checking for
+// parse failure. Bound the already-parsed JSON literals before passing them in.
+func numbersWithinLimits(value any) bool {
+	switch value := value.(type) {
+	case json.Number:
+		return decimalWithinLimits(value.String())
+	case map[string]any:
+		for _, item := range value {
+			if !numbersWithinLimits(item) {
+				return false
+			}
+		}
+	case []any:
+		for _, item := range value {
+			if !numbersWithinLimits(item) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func decimalWithinLimits(literal string) bool {
+	if len(literal) > numberLimit {
+		return false
+	}
+	if i := strings.IndexAny(literal, "eE"); i >= 0 {
+		exponent, err := strconv.ParseInt(literal[i+1:], 10, 32)
+		return err == nil && exponent >= -numberLimit && exponent <= numberLimit
+	}
+	return true
 }
 
 func checkRelationships(value any) error {

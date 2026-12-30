@@ -1,4 +1,5 @@
 {
+  "profile_id": "synthetic-workloads:review-v1",
   "agent_id": "synthetic-agent",
   "request_groups": [
     {

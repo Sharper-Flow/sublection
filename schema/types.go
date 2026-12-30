@@ -10,6 +10,7 @@ import (
 type Count int64
 
 // UnmarshalJSON accepts equivalent JSON integer spellings such as 12 and 12.0.
+// The same decimal length and exponent limits apply as in Decode.
 func (c *Count) UnmarshalJSON(data []byte) error {
 	var n json.RawMessage
 	if err := json.Unmarshal(data, &n); err != nil {
@@ -19,7 +20,11 @@ func (c *Count) UnmarshalJSON(data []byte) error {
 	if n[0] != '-' && (n[0] < '0' || n[0] > '9') {
 		return fmt.Errorf("invalid count: %s", data)
 	}
-	r, ok := new(big.Rat).SetString(string(n))
+	literal := string(n)
+	if !decimalWithinLimits(literal) {
+		return errNumberLimit
+	}
+	r, ok := new(big.Rat).SetString(literal)
 	if !ok || !r.IsInt() || r.Sign() < 0 || r.Num().BitLen() > 53 {
 		return fmt.Errorf("invalid count: %s", data)
 	}
@@ -145,7 +150,10 @@ type ModelIdentityMapping struct {
 
 func (ModelIdentityMapping) topic() string { return "model-identity-mapping" }
 
+// TaskTokenProfile identifies one workload. Keep ProfileID stable for an
+// unchanged workload and issue a distinct namespaced ID when the workload changes.
 type TaskTokenProfile struct {
+	ProfileID           string               `json:"profile_id"`
 	AgentID             string               `json:"agent_id"`
 	RequestGroups       []RequestGroup       `json:"request_groups"`
 	AllowanceConversion *AllowanceConversion `json:"allowance_conversion,omitempty"`
@@ -180,11 +188,11 @@ type Speed struct {
 
 func (Speed) topic() string { return "speed" }
 
-// TaskTimeMeasure applies only to the workload identified by TaskProfileAgentID,
-// which must match the agent_id of the TaskTokenProfile being evaluated.
+// TaskTimeMeasure applies only to the workload identified by TaskProfileID.
+// Ranking must match it to the exact TaskTokenProfile.ProfileID, not AgentID.
 type TaskTimeMeasure struct {
 	SpeedMeasure
-	TaskProfileAgentID string `json:"task_profile_agent_id"`
+	TaskProfileID string `json:"task_profile_id"`
 }
 
 type SpeedMeasure struct {

@@ -15,10 +15,10 @@
           "additionalProperties": false,
           "properties": {
             "value": {"type": "number", "minimum": 0},
-            "task_profile_agent_id": {
+            "task_profile_id": {
               "type": "string",
-              "pattern": "\\S",
-              "description": "Agent ID of the task-token-profile workload measured here. Use this duration only for that workload: different token profiles do not have comparable times per task."
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*:[A-Za-z0-9][A-Za-z0-9._-]*$",
+              "description": "Exact profile_id of the measured task-token-profile workload. Ranking matches this ID, not agent_id: one agent can have different workloads with different durations."
             },
             "source": {
               "type": "string",
@@ -26,7 +26,7 @@
               "description": "Source of this particular measure, such as a URL or a named measurement record."
             }
           },
-          "required": ["value", "task_profile_agent_id", "source"]
+          "required": ["value", "task_profile_id", "source"]
         },
         {"type": "null"}
       ]

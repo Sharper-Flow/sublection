@@ -4,7 +4,7 @@
   "effort": {"status": "applicable", "level": "medium"},
   "time_per_task_seconds": {
     "value": 8.5,
-    "task_profile_agent_id": "synthetic-agent",
+    "task_profile_id": "synthetic-workloads:review-v1",
     "source": "synthetic task stopwatch"
   },
   "output_tokens_per_second": {"value": 57, "source": "synthetic output log"},

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Sharper-Flow/sublection/schema"
@@ -171,6 +172,62 @@ func TestCountDecodesExactIntegers(t *testing.T) {
 	}
 }
 
+func TestDecodeBoundsDecimalLiterals(t *testing.T) {
+	for _, tc := range []struct {
+		name, number string
+	}{
+		{"enormous_positive_exponent", "1e+99999999999999999999"},
+		{"enormous_negative_exponent", "1E-99999999999999999999"},
+		{"positive_exponent_over_limit", "1e1025"},
+		{"negative_exponent_over_limit", "1e-1025"},
+		{"oversized_literal", strings.Repeat("1", 1025)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := tierInputPrice(t, tc.number)
+			requireError(t, decodeError[schema.ModelRateCard](data), "read model-rate-card payload: JSON number exceeds")
+		})
+	}
+}
+
+func TestDecodePreservesBoundedDecimalLiterals(t *testing.T) {
+	for _, literal := range []string{
+		"1e-400", "1e400", "1e-1024", "1E+1024", strings.Repeat("1", 1024),
+	} {
+		got := mustDecode[schema.ModelRateCard](t, tierInputPrice(t, literal))
+		price := got.Tiers.Bands[0].Prices.Input
+		if price == nil || price.String() != literal {
+			t.Fatalf("input price did not preserve literal with %d characters: %v", len(literal), price)
+		}
+	}
+}
+
+func tierInputPrice(t *testing.T, literal string) []byte {
+	t.Helper()
+	return variant(t, "model-rate-card", func(p object) {
+		bands := objectAt(p, "tiers")["bands"].([]any)
+		objectAt(bands[0].(object), "prices")["input"] = json.Number(literal)
+	})
+}
+
+func TestExactWorkloadIdentityRequired(t *testing.T) {
+	t.Run("task profile", func(t *testing.T) {
+		data := variant(t, "task-token-profile", func(p object) { delete(p, "profile_id") })
+		requireWireError(t, decodeError[schema.TaskTokenProfile](data))
+		data = variant(t, "task-token-profile", func(p object) { p["profile_id"] = "review-v1" })
+		requireWireError(t, decodeError[schema.TaskTokenProfile](data))
+	})
+	t.Run("task time", func(t *testing.T) {
+		data := variant(t, "speed", func(p object) {
+			delete(objectAt(p, "time_per_task_seconds"), "task_profile_id")
+		})
+		requireWireError(t, decodeError[schema.Speed](data))
+		data = variant(t, "speed", func(p object) {
+			objectAt(p, "time_per_task_seconds")["task_profile_id"] = "review-v1"
+		})
+		requireWireError(t, decodeError[schema.Speed](data))
+	})
+}
+
 func TestSelfHostedDeploymentRequiresEachLevel(t *testing.T) {
 	data := variant(t, "self-hosted-deployment", func(p object) {
 		delete(objectAt(p, "total_output_tokens_per_second_by_concurrency"), "2")
@@ -178,16 +235,22 @@ func TestSelfHostedDeploymentRequiresEachLevel(t *testing.T) {
 	requireError(t, decodeError[schema.SelfHostedDeployment](data), "every concurrency level")
 }
 
-func TestTimePerTaskRequiresWorkload(t *testing.T) {
-	task := mustDecode[schema.TaskTokenProfile](t, example(t, "task-token-profile"))
+func TestTimePerTaskDistinguishesWorkloadsOfOneAgent(t *testing.T) {
+	const nextID = "synthetic-workloads:review-v2"
+	first := mustDecode[schema.TaskTokenProfile](t, example(t, "task-token-profile"))
+	second := mustDecode[schema.TaskTokenProfile](t, variant(t, "task-token-profile", func(p object) {
+		p["profile_id"] = nextID
+		p["request_groups"].([]any)[0].(object)["input_tokens"] = 2200
+	}))
 	speed := mustDecode[schema.Speed](t, example(t, "speed"))
-	if speed.TimePerTaskSeconds == nil || speed.TimePerTaskSeconds.TaskProfileAgentID != task.AgentID ||
+	if first.AgentID != second.AgentID || first.ProfileID != "synthetic-workloads:review-v1" ||
+		second.ProfileID != nextID || first.RequestGroups[0].InputTokens == second.RequestGroups[0].InputTokens {
+		t.Fatalf("expected different workloads for one agent: %+v and %+v", first, second)
+	}
+	if speed.TimePerTaskSeconds == nil || speed.TimePerTaskSeconds.TaskProfileID != first.ProfileID ||
+		speed.TimePerTaskSeconds.TaskProfileID == second.ProfileID ||
 		speed.TimePerTaskSeconds.Source != "synthetic task stopwatch" ||
 		speed.TimePerTaskSeconds.Value != "8.5" {
-		t.Fatalf("time per task did not retain workload and source: %+v", speed.TimePerTaskSeconds)
+		t.Fatalf("time per task did not identify only the measured workload: %+v", speed.TimePerTaskSeconds)
 	}
-	data := variant(t, "speed", func(p object) {
-		delete(objectAt(p, "time_per_task_seconds"), "task_profile_agent_id")
-	})
-	requireWireError(t, decodeError[schema.Speed](data))
 }
