@@ -32,12 +32,20 @@ func TestEvaluateExclusions(t *testing.T) {
 		{"rate card at another effort", "unknown-cost", "rate card does not match", func(_, route, _ object) {
 			route["rate_card"].(object)["effort"] = effort("high")
 		}},
+		{"missing subscription terms", "unknown-cost", "subscription terms were not supplied", func(_, route, _ object) {
+			useSubscription(route, "model")
+			delete(route, "subscription")
+		}},
 		{"uncovered subscription", "subscription-not-covered", "", func(_, route, _ object) {
 			useSubscription(route, "other")
 		}},
 		{"subscription wrong provider", "subscription-not-covered", "", func(_, route, _ object) {
 			useSubscription(route, "model")
 			route["subscription"].(object)["provider"] = "other"
+		}},
+		{"missing deployment", "unknown-cost", "deployment was not supplied", func(_, route, _ object) {
+			useDeployment(route, "model", "medium")
+			delete(route, "deployment")
 		}},
 		{"deployment at another effort", "deployment-mismatch", "", func(_, route, _ object) {
 			useDeployment(route, "model", "high")
@@ -172,6 +180,23 @@ func TestEvaluateSubscriptionReportsUnknownFit(t *testing.T) {
 	fit := skip.Cost.FitsFullAllowance
 	if fit.Value != nil || fit.UnknownReason != "plan allowance is unpublished" {
 		t.Fatalf("want unknown fit for unpublished allowance: %+v", fit)
+	}
+}
+
+func TestEvaluateSubscriptionIgnoresUnrelatedRateCard(t *testing.T) {
+	_, route, fleet := singleRouteFleet()
+	useSubscription(route, "model")
+	route["rate_card"] = rateCard("model", "high", "EUR", "100")
+	route["speed"] = directSpeed("model", "medium", "synthetic:writer", "3")
+
+	got := evaluateFixture(t, fleet)
+	if len(got.Ranked) != 1 || len(got.Excluded) != 0 {
+		t.Fatalf("an unrelated per-token rate card must not make a covered subscription unavailable: %+v", got)
+	}
+	cost := got.Ranked[0].Cost
+	if cost.Currency != "USD" || cost.Amount.Value == nil || cost.Amount.Value.RatString() != "7/10" ||
+		cost.TimePerTaskSeconds.Value == nil || cost.TimePerTaskSeconds.Value.RatString() != "3" {
+		t.Fatalf("want the USD plan fee share and the measurement for the routed workload and effort, got %+v", cost)
 	}
 }
 
@@ -453,18 +478,21 @@ func TestEvaluateReportDefaultsWithoutPreferringAllowance(t *testing.T) {
 	for _, route := range routes {
 		useSubscription(route, "model")
 	}
-	routes[0]["current_usage"] = subscriptionUsage("plan", "tokens", "9", resetsAt)
 	fleet := payload(agent, routes, points, points)
 	fleet["evaluation_time"] = object{"as_of": evaluatedAt}
-	got := evaluateFixture(t, fleet)
-	if got.WeightsDifferFromDefault || len(got.Weights) != 2 ||
-		got.Weights[0].EvaluationID != "aa-briefcase" || got.Weights[0].EvaluationVersion != "1.1" || got.Weights[0].Weight.RatString() != "13/20" ||
-		got.Weights[1].EvaluationID != "automationbench-aa" || got.Weights[1].EvaluationVersion != "1.5" || got.Weights[1].Weight.RatString() != "7/20" {
-		t.Fatalf("want actual catalog defaults: %+v", got.Weights)
-	}
-	if len(got.Ranked) != 2 || got.Ranked[0].RouteID != "a" || got.Ranked[1].RouteID != "b" ||
-		got.Ranked[0].Dominated || got.Ranked[1].Dominated {
-		t.Fatalf("allowance must not break score and price ties: %+v", got.Ranked)
+	for i, route := range routes {
+		route["current_usage"] = subscriptionUsage("plan", "tokens", "7", "2026-04-01T01:00:01Z")
+		delete(routes[1-i], "current_usage")
+		got := evaluateFixture(t, fleet)
+		if got.WeightsDifferFromDefault || len(got.Weights) != 2 ||
+			got.Weights[0].EvaluationID != "aa-briefcase" || got.Weights[0].EvaluationVersion != "1.1" || got.Weights[0].Weight.RatString() != "13/20" ||
+			got.Weights[1].EvaluationID != "automationbench-aa" || got.Weights[1].EvaluationVersion != "1.5" || got.Weights[1].Weight.RatString() != "7/20" {
+			t.Fatalf("want actual catalog defaults: %+v", got.Weights)
+		}
+		if len(got.Ranked) != 2 || got.Ranked[0].RouteID != "a" || got.Ranked[1].RouteID != "b" ||
+			got.Ranked[0].Dominated || got.Ranked[1].Dominated {
+			t.Fatalf("allowance on route %q must not break score and price ties: %+v", route["id"], got.Ranked)
+		}
 	}
 }
 

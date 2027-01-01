@@ -127,13 +127,14 @@ func evaluateRoute(candidate scoredRoute, profile schema.TaskTokenProfile, asOf 
 	}
 
 	terms.Profile, terms.EvaluationTime = profile, asOf
-	if rate := terms.RateCard; rate != nil && (rate.Provider != id.Provider || rate.ProviderModelID != id.ProviderModelID || rate.Effort != id.Effort) {
-		return exclude("unknown-cost", "rate card does not match the routed provider, model, and effort")
-	}
 	switch terms.CostType {
 	case cost.PayPerToken:
-		if terms.RateCard == nil {
+		rate := terms.RateCard
+		if rate == nil {
 			return exclude("unknown-cost", "rate card was not supplied")
+		}
+		if rate.Provider != id.Provider || rate.ProviderModelID != id.ProviderModelID || rate.Effort != id.Effort {
+			return exclude("unknown-cost", "rate card does not match the routed provider, model, and effort")
 		}
 	case cost.Subscription:
 		plan := terms.Subscription
@@ -143,6 +144,9 @@ func evaluateRoute(candidate scoredRoute, profile schema.TaskTokenProfile, asOf 
 		if plan.Provider != id.Provider || !slices.Contains(plan.CoveredModels, id.ProviderModelID) {
 			return exclude("subscription-not-covered", "subscription does not cover the routed provider and model")
 		}
+		// The plan determines the charge; the route identifies the model and
+		// effort for speed evidence without a per-token rate card.
+		terms.RateCard = nil
 	case cost.SelfHosted:
 		d := terms.Deployment
 		if d == nil {
@@ -162,10 +166,10 @@ func evaluateRoute(candidate scoredRoute, profile schema.TaskTokenProfile, asOf 
 		}
 	}
 
-	// The cost calculator binds speed to a rate card when present. For a cardless plan it
-	// checks coverage, which is weaker than identifying the selected model and effort.
+	// The cost calculator checks plan coverage, so bind subscription speed
+	// evidence to the exact route here.
 	speed := terms.Speed
-	speedMismatch := terms.CostType == cost.Subscription && terms.RateCard == nil && speed != nil &&
+	speedMismatch := terms.CostType == cost.Subscription && speed != nil &&
 		(speed.Provider != id.Provider || speed.ProviderModelID != id.ProviderModelID || speed.Effort != id.Effort)
 	if speedMismatch {
 		terms.Speed = nil
