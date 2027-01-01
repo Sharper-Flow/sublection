@@ -9,31 +9,34 @@ import (
 	"github.com/Sharper-Flow/sublection/schema"
 )
 
-func subscription(in Input) (Value[Decimal], Value[big.Int], Value[time.Time]) {
+func subscription(in Input, result *Result) {
 	consumption := allowanceConsumption(in.Profile, in.Subscription.Allowance.Unit)
-	amount := feeShare(in.Subscription, consumption)
-	tasks, reset := subscriptionQuota(in, consumption)
-	return amount, tasks, reset
+	result.Amount, result.FitsFullAllowance = subscriptionShare(in.Subscription, consumption)
+	result.TasksRemaining, result.ResetsAt = subscriptionQuota(in, consumption)
 }
 
-func feeShare(plan *schema.Subscription, consumption Value[big.Int]) Value[Decimal] {
+func subscriptionShare(plan *schema.Subscription, consumption Value[big.Int]) (Value[Decimal], Value[bool]) {
+	unknownShare := func(reason string) (Value[Decimal], Value[bool]) {
+		return unknown[Decimal](reason), unknown[bool](reason)
+	}
 	if consumption.Value == nil {
-		return unknown[Decimal](consumption.UnknownReason)
+		return unknownShare(consumption.UnknownReason)
 	}
 	if plan.Allowance.Amount == nil {
-		return unknown[Decimal]("plan allowance amount is unavailable")
+		return unknownShare("plan allowance amount is unavailable")
 	}
 	allowance, ok := nonnegativeDecimal(string(*plan.Allowance.Amount))
 	if !ok || allowance.Sign() == 0 {
-		return unknown[Decimal]("plan allowance amount is invalid")
-	}
-	fee, ok := nonnegativeDecimal(string(plan.Fee.Amount))
-	if !ok {
-		return unknown[Decimal]("plan fee is invalid")
+		return unknownShare("plan allowance amount is invalid")
 	}
 	share := new(big.Rat).SetInt(consumption.Value)
-	share.Quo(share, allowance).Mul(share, fee)
-	return known(Decimal{share})
+	share.Quo(share, allowance)
+	fits := known(share.Cmp(big.NewRat(1, 1)) <= 0)
+	fee, ok := nonnegativeDecimal(string(plan.Fee.Amount))
+	if !ok {
+		return unknown[Decimal]("plan fee is invalid"), fits
+	}
+	return known(Decimal{share.Mul(share, fee)}), fits
 }
 
 func allowanceConsumption(profile schema.TaskTokenProfile, unit string) Value[big.Int] {
