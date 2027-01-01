@@ -108,7 +108,7 @@ go run ./cmd/sublector cost \
   --evaluation-time schema/testdata/evaluation-time.json
 ```
 
-This synthetic subscription sample returns about USD 0.274 and 8.5 seconds per task. One task fits the full allowance, and 26 tasks fit the remaining allowance before the supplied reset at `2026-06-01T12:30:00Z`.
+This synthetic subscription sample returns about USD 0.274 and 8.5 seconds per task. The full allowance can cover one task (`fits_full_allowance` is `true`), and the remaining allowance covers 26 tasks before the supplied reset at `2026-06-01T12:30:00Z`.
 
 ### 3. Role Types
 
@@ -130,16 +130,16 @@ The benchmark identities come from the [Artificial Analysis Intelligence Index v
 go run ./cmd/sublector rank ranking/testdata/fleet.json
 ```
 
-The [synthetic fleet](ranking/testdata/fleet.json) returns separate results for `writer`, `lead`, and `builder`. For `writer`, `cedar` at medium effort scores 75 through both the API and the subscription. The API route costs USD 9 and takes 3 seconds; the subscription costs USD 7 and takes 5 seconds. Sublector marks the API route as dominated. For `builder`, the JSON lists excluded routes and reasons, including missing evaluations and a deployment context limit. The sample replaces the `default` weights with a synthetic benchmark, so it does not demonstrate either unmodified built-in set.
+The [synthetic fleet](ranking/testdata/fleet.json) returns separate results for `writer`, `lead`, and `builder`. For `writer`, `cedar` at medium effort scores 75 through both the API and the subscription. The API route costs USD 9 and takes 3 seconds; the subscription costs USD 7 and takes 5 seconds. Sublector marks the API route as dominated. For `builder`, the JSON lists excluded routes and reasons, including missing evaluations and a deployment context limit. The sample replaces the `default` weights with a synthetic index, so it does not demonstrate either unmodified built-in set.
 
 How ranking works:
 
 - A candidate is a **model at a specific reasoning effort**. A score measured at one effort is never applied to another.
 - Each `agents` entry can set `weight_set` beside `role`. Omit it to select `default`, or name `default` or `free`. Sublector rejects unknown names and never falls back to the other set when a score is missing. A `weights` object replaces the selected set's weights.
 - Each scored evaluation needs a `reference_population`. The `free` set also needs the source-verified full index version described under [Role Types](#3-role-types).
-- Each entry shows its weighted score, cost per task, and time per task.
+- Each ranked route shows its weighted score and cost per task. When time per task is unknown, its value is `null` and the entry gives the reason.
 - Each agent's result names the selected set in `weight_set` and lists the effective `weights`. `weights_differ_from_default` compares those weights with the selected set, so unmodified `free` weights report `false`.
-- Candidates with missing scores, unknown costs, or no identity mapping are listed with the reason.
+- Candidates with missing scores, unknown costs, or no identity mapping are excluded and listed with the reason.
 - **Remaining usage**: The subscription cost result reports how many tasks fit in the remaining allowance (`tasks_remaining`) and when the allowance resets (`resets_at`), when known. Sublector excludes a subscription when the full or remaining allowance cannot cover one task. Sublector also excludes a pay-per-token route when known spend reaches its budget. Remaining allowance and reset time do not change the order of eligible routes.
 - A **dominated** flag marks a candidate when another scores at least as high for no more money, and is better on at least one of the two.
 - Inputs that mix benchmark index versions are rejected.

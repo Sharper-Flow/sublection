@@ -6,7 +6,7 @@ Sublector ships the role catalog, retrieval schemas, a per-task cost calculator,
 
 Operators who run fleets of coding agents choose a model for each agent by hand, across overlapping subscriptions, pay-per-token credits, and self-hosted models. Sublector replaces that guesswork with a repeatable calculation.
 
-Given descriptions of a user's agents, the models those agents can reach, and benchmark and pricing data fetched by the caller, Sublector returns a deterministic JSON ranking for each agent. Each eligible route has a score, cost per task, and time per task.
+Given descriptions of a user's agents, the models those agents can reach, and benchmark and pricing data fetched by the caller, Sublector returns a deterministic JSON ranking for each agent. Each eligible route has a score and cost per task, plus time per task or the reason it is unknown.
 
 ## Decisions
 
