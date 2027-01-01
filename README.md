@@ -6,18 +6,17 @@
 
 A fleet of coding agents rarely needs one model everywhere. The agent writing an architecture plan can justify a slow, expensive model. A file lookup that others are waiting on needs a fast, cheap one. The models within reach may be paid for by subscription, billed per token, or running on your own hardware, and the best choice shifts as prices and models change.
 
-Sublector (`sublector`) will be a command-line tool that turns that choice into a repeatable calculation. You give it your agents, the models they can reach, and current benchmark and pricing data, which your own agent fetches. It returns a JSON ranking of every eligible model and reasoning effort for each agent, showing:
+Sublector (`sublector`) is a command-line tool that turns that choice into a repeatable calculation. You give it your agents, the models they can reach, and current benchmark and pricing data, which your own agent fetches. It returns a JSON ranking of every eligible model and reasoning effort for each agent, showing:
 
 - **Score** on the benchmarks that matter for that agent's role
 - **Cost per task**
 - **Time per task**
-- **Deals**: models that come close to the top score for much less money
 
 It makes no network calls and stores nothing, so the same inputs always give the same ranking. The approved direction is recorded in the [product vision](.concord/docs/product-vision.md).
 
 ## Use Cases
 
-These describe how Sublector is meant to be used. None of it works yet.
+Sublector performs the ranking step. The calling agent or system does the fetching and updating.
 
 ### Daily refresh of agent mappings
 
@@ -32,13 +31,13 @@ The agent does the fetching and the updating. Sublector only calculates, so it s
 
 ### A personal development machine with mixed billing
 
-One developer has several subscriptions, some pay-per-token accounts, and perhaps a self-hosted model. Sublector puts them on the same footing, showing for each agent which option scores well enough, what a task costs, and how long it takes. A daily refresh picks up price changes, new models, and allowances that are running low.
+One developer has several subscriptions, some pay-per-token accounts, and perhaps a self-hosted model. Sublector puts them on the same footing, showing for each agent how each option scores, what a task costs, and how long it takes. A daily refresh picks up price changes, new models, and allowances that are running low.
 
 ### Orchestration systems such as Concord
 
 A system that dispatches many agents can call Sublector to choose a model and reasoning effort for each role it defines, instead of relying on a hand-maintained table. The system keeps control of dispatch, permissions, and fallbacks; Sublector supplies the ranking and the reasons for it.
 
-> **Status: Early development.** `sublector schema` is available. The ranking workflow described below is planned.
+> **Status: Early development.** `sublector schema` and `sublector rank` are available.
 
 ## Problem
 
@@ -118,8 +117,7 @@ Rank every eligible candidate for each agent:
 - Each entry shows its weighted score, cost per task, and time per task.
 - The output lists the benchmarks and weights used.
 - Candidates with missing scores, unknown costs, or no identity mapping are listed with the reason.
-- **Remaining usage** counts: a candidate whose allowance cannot cover a task, or whose budget is spent, is listed as unavailable with its reset time.
-- A **deal** flag marks a candidate that scores close to the top one at a much lower cost. Default thresholds are not final, and callers may override them.
+- **Remaining usage** is checked: a candidate whose allowance cannot cover a task, or whose pay-per-token budget is spent, is excluded with the reason. A subscription's reset time is included when known. Low remaining allowance or a nearby reset does not change the order of eligible routes.
 - A **dominated** flag marks a candidate when another scores at least as high for no more money, and is better on at least one of the two.
 - Inputs that mix benchmark index versions are rejected.
 
@@ -132,9 +130,9 @@ Rank every eligible candidate for each agent:
 
 Whether rankings should also vary by slice of work is an open question, explored in [One implementation agent, several model choices](.planning/slice-model-selection.md).
 
-## Planned Workflow Example
+## Workflow Example
 
-`sublector schema` works today. The rest of this workflow is planned; its command names and flags are illustrative.
+Your agent fetches the data between the schema and ranking commands.
 
 ```bash
 # 1. The calling agent asks which data to fetch, and in what shape
@@ -145,12 +143,12 @@ sublector schema --topic subscription
 
 # 3. The agent maps each of its user's agents to a role type, then
 #    pipes the agents, candidate models, and fetched data into Sublector
-sublector rank < payload.json
+sublector rank - < payload.json
 
 # 4. Sublector returns JSON for each agent:
 #    - Every eligible model and effort, ranked by weighted score
 #    - Cost per task and time per task
-#    - Deal and dominated flags
+#    - Dominated flags
 #    - Candidates that could not be ranked, with the reason
 ```
 
