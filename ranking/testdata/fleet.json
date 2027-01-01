@@ -1,0 +1,343 @@
+{
+  "agents": [
+    {
+      "id": "writer",
+      "role": "prose",
+      "weights": {
+        "synthetic-index": 7
+      },
+      "task_profile": {
+        "profile_id": "synthetic:writer",
+        "agent_id": "writer",
+        "request_groups": [
+          {
+            "count": 1,
+            "input_tokens": 5,
+            "cached_input_read_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 2,
+            "reasoning_tokens": 0
+          }
+        ]
+      },
+      "candidate_ids": [
+        "plan",
+        "local",
+        "api"
+      ]
+    },
+    {
+      "id": "lead",
+      "role": "lead",
+      "weights": {
+        "synthetic-index": 13
+      },
+      "task_profile": {
+        "profile_id": "synthetic:lead",
+        "agent_id": "lead",
+        "request_groups": [
+          {
+            "count": 1,
+            "input_tokens": 1,
+            "cached_input_read_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 3,
+            "reasoning_tokens": 0
+          }
+        ]
+      },
+      "candidate_ids": [
+        "plan",
+        "api"
+      ]
+    },
+    {
+      "id": "builder",
+      "role": "implement-normal",
+      "weights": {
+        "synthetic-index": 1
+      },
+      "task_profile": {
+        "profile_id": "synthetic:builder",
+        "agent_id": "builder",
+        "request_groups": [
+          {
+            "count": 1,
+            "input_tokens": 6,
+            "cached_input_read_tokens": 0,
+            "cache_write_tokens": 0,
+            "output_tokens": 3,
+            "reasoning_tokens": 0
+          }
+        ]
+      },
+      "candidate_ids": [
+        "local",
+        "high",
+        "plan"
+      ]
+    }
+  ],
+  "candidates": [
+    {
+      "id": "plan",
+      "identity": {
+        "provider": "synthetic",
+        "provider_model_id": "cedar",
+        "effort": {
+          "status": "applicable",
+          "level": "medium"
+        },
+        "status": "mapped",
+        "aa_model_id": "cedar"
+      },
+      "cost_type": "subscription",
+      "subscription": {
+        "subscription_id": "synthetic-plan",
+        "provider": "synthetic",
+        "fee": {
+          "amount": 16,
+          "currency": "USD"
+        },
+        "billing_period": {
+          "count": 1,
+          "unit": "month"
+        },
+        "allowance": {
+          "unit": "tokens",
+          "amount": 16
+        },
+        "reset_window": null,
+        "covered_models": [
+          "cedar"
+        ],
+        "overage": {
+          "mode": "blocked"
+        }
+      },
+      "speed": {
+        "provider": "synthetic",
+        "provider_model_id": "cedar",
+        "effort": {
+          "status": "applicable",
+          "level": "medium"
+        },
+        "time_per_task_seconds": {
+          "value": 5,
+          "task_profile_id": "synthetic:writer",
+          "source": "synthetic measurement"
+        }
+      },
+      "current_usage": {
+        "observed_at": "2026-04-01T00:00:00Z",
+        "subscription": {
+          "subscription_id": "synthetic-plan",
+          "remaining": {
+            "unit": "tokens",
+            "amount": 14
+          },
+          "resets_at": "2026-04-01T02:00:00Z"
+        }
+      }
+    },
+    {
+      "id": "local",
+      "identity": {
+        "provider": "synthetic",
+        "provider_model_id": "pine",
+        "effort": {
+          "status": "applicable",
+          "level": "medium"
+        },
+        "status": "mapped",
+        "aa_model_id": "pine"
+      },
+      "cost_type": "self-hosted",
+      "deployment": {
+        "deployment_id": "synthetic-local",
+        "provider_model_id": "pine",
+        "effort": {
+          "status": "applicable",
+          "level": "medium"
+        },
+        "concurrency_limit": 2,
+        "context_limit_tokens": 8,
+        "total_output_tokens_per_second_by_concurrency": {
+          "1": 2,
+          "2": 4
+        }
+      },
+      "concurrency": 2
+    },
+    {
+      "id": "api",
+      "identity": {
+        "provider": "synthetic",
+        "provider_model_id": "cedar",
+        "effort": {
+          "status": "applicable",
+          "level": "medium"
+        },
+        "status": "mapped",
+        "aa_model_id": "cedar"
+      },
+      "cost_type": "pay-per-token",
+      "rate_card": {
+        "provider": "synthetic",
+        "provider_model_id": "cedar",
+        "effort": {
+          "status": "applicable",
+          "level": "medium"
+        },
+        "currency": "USD",
+        "prices": {
+          "input": 1000000,
+          "cached_input_read": null,
+          "cache_write": null,
+          "output": 2000000,
+          "reasoning_billing": "included-in-output",
+          "reasoning": null
+        }
+      },
+      "speed": {
+        "provider": "synthetic",
+        "provider_model_id": "cedar",
+        "effort": {
+          "status": "applicable",
+          "level": "medium"
+        },
+        "time_per_task_seconds": {
+          "value": 3,
+          "task_profile_id": "synthetic:writer",
+          "source": "synthetic measurement"
+        }
+      },
+      "current_usage": {
+        "observed_at": "2026-04-01T00:00:00Z",
+        "paygo": {
+          "account_id": "synthetic-account",
+          "currency": "USD",
+          "spend": 19.5,
+          "budget": 20
+        }
+      }
+    },
+    {
+      "id": "high",
+      "identity": {
+        "provider": "synthetic",
+        "provider_model_id": "cedar",
+        "effort": {
+          "status": "applicable",
+          "level": "high"
+        },
+        "status": "mapped",
+        "aa_model_id": "cedar"
+      },
+      "cost_type": "pay-per-token"
+    }
+  ],
+  "evaluation_points": [
+    {
+      "aa_model_id": "cedar",
+      "effort": {
+        "status": "applicable",
+        "level": "medium"
+      },
+      "kind": "index",
+      "evaluation_id": "synthetic-index",
+      "evaluation_version": "synthetic-v1",
+      "index_version": "5.1.1",
+      "score": 7,
+      "scale": {
+        "unit": "points"
+      },
+      "higher_is_better": true
+    },
+    {
+      "aa_model_id": "pine",
+      "effort": {
+        "status": "applicable",
+        "level": "medium"
+      },
+      "kind": "index",
+      "evaluation_id": "synthetic-index",
+      "evaluation_version": "synthetic-v1",
+      "index_version": "5.1.1",
+      "score": 5,
+      "scale": {
+        "unit": "points"
+      },
+      "higher_is_better": true
+    }
+  ],
+  "reference_population": [
+    {
+      "aa_model_id": "synthetic-a",
+      "effort": {
+        "status": "applicable",
+        "level": "medium"
+      },
+      "kind": "index",
+      "evaluation_id": "synthetic-index",
+      "evaluation_version": "synthetic-v1",
+      "index_version": "5.1.1",
+      "score": 2,
+      "scale": {
+        "unit": "points"
+      },
+      "higher_is_better": true
+    },
+    {
+      "aa_model_id": "synthetic-b",
+      "effort": {
+        "status": "applicable",
+        "level": "medium"
+      },
+      "kind": "index",
+      "evaluation_id": "synthetic-index",
+      "evaluation_version": "synthetic-v1",
+      "index_version": "5.1.1",
+      "score": 4,
+      "scale": {
+        "unit": "points"
+      },
+      "higher_is_better": true
+    },
+    {
+      "aa_model_id": "synthetic-c",
+      "effort": {
+        "status": "applicable",
+        "level": "medium"
+      },
+      "kind": "index",
+      "evaluation_id": "synthetic-index",
+      "evaluation_version": "synthetic-v1",
+      "index_version": "5.1.1",
+      "score": 6,
+      "scale": {
+        "unit": "points"
+      },
+      "higher_is_better": true
+    },
+    {
+      "aa_model_id": "synthetic-d",
+      "effort": {
+        "status": "applicable",
+        "level": "medium"
+      },
+      "kind": "index",
+      "evaluation_id": "synthetic-index",
+      "evaluation_version": "synthetic-v1",
+      "index_version": "5.1.1",
+      "score": 8,
+      "scale": {
+        "unit": "points"
+      },
+      "higher_is_better": true
+    }
+  ],
+  "evaluation_time": {
+    "as_of": "2026-04-01T01:00:00Z"
+  }
+}

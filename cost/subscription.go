@@ -2,10 +2,9 @@ package cost
 
 import (
 	"math/big"
-	"regexp"
-	"strings"
 	"time"
 
+	"github.com/Sharper-Flow/sublection/internal/timestamp"
 	"github.com/Sharper-Flow/sublection/schema"
 )
 
@@ -83,8 +82,8 @@ func subscriptionQuota(in Input, consumption Value[big.Int]) (Value[big.Int], Va
 	if usage.SubscriptionID != in.Subscription.SubscriptionID {
 		return unknownQuota("usage subscription ID does not match the plan")
 	}
-	asOf, asOfOK := parseTimestamp(in.EvaluationTime.AsOf)
-	observed, observedOK := parseTimestamp(in.CurrentUsage.ObservedAt)
+	asOf, asOfOK := timestamp.Parse(in.EvaluationTime.AsOf)
+	observed, observedOK := timestamp.Parse(in.CurrentUsage.ObservedAt)
 	if !asOfOK || !observedOK {
 		return unknownQuota("evaluation or observation timestamp is invalid or unsupported")
 	}
@@ -94,7 +93,7 @@ func subscriptionQuota(in Input, consumption Value[big.Int]) (Value[big.Int], Va
 
 	reset := unknown[time.Time]("usage reset time is unavailable")
 	if usage.ResetsAt != nil {
-		t, ok := parseTimestamp(*usage.ResetsAt)
+		t, ok := timestamp.Parse(*usage.ResetsAt)
 		if !ok {
 			return unknownQuota("usage reset timestamp is invalid or unsupported")
 		}
@@ -124,28 +123,4 @@ func subscriptionQuota(in Input, consumption Value[big.Int]) (Value[big.Int], Va
 	}
 	ratio := remaining.Quo(remaining, new(big.Rat).SetInt(consumption.Value))
 	return known(*new(big.Int).Quo(ratio.Num(), ratio.Denom())), reset
-}
-
-// The retrieval contracts accept lowercase t and z. Go's parser requires
-// uppercase but accepts other forms that are not RFC 3339.
-var timestampLiteral = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?([Zz]|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$`)
-
-// time.Time cannot represent leap seconds or fractions finer than a
-// nanosecond. Do not infer freshness from a silently truncated timestamp.
-func parseTimestamp(s string) (time.Time, bool) {
-	if !timestampLiteral.MatchString(s) {
-		return time.Time{}, false
-	}
-	t, err := time.ParseInLocation(time.RFC3339Nano, strings.ToUpper(s), time.UTC)
-	if err != nil {
-		return time.Time{}, false
-	}
-	if dot := strings.IndexByte(s, '.'); dot >= 0 {
-		for i := dot + 10; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
-			if s[i] != '0' {
-				return time.Time{}, false
-			}
-		}
-	}
-	return t, true
 }
