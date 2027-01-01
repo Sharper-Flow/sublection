@@ -5,6 +5,7 @@
       "agent_id": "writer",
       "role": "prose",
       "scheduling": "background",
+      "weight_set": "default",
       "weights": [
         {
           "evaluation_id": "synthetic-index",
@@ -145,6 +146,7 @@
       "agent_id": "lead",
       "role": "lead",
       "scheduling": "blocking",
+      "weight_set": "default",
       "weights": [
         {
           "evaluation_id": "synthetic-index",
@@ -252,6 +254,7 @@
       "agent_id": "builder",
       "role": "implement-normal",
       "scheduling": "background",
+      "weight_set": "default",
       "weights": [
         {
           "evaluation_id": "synthetic-index",

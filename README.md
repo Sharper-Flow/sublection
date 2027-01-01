@@ -114,8 +114,10 @@ The benchmark identities come from the [Artificial Analysis Intelligence Index v
 ### 4. Model Ranking
 Rank every eligible candidate for each agent:
 - A candidate is a **model at a specific reasoning effort**. A score measured at one effort is never applied to another.
+- Each `agents` entry can set `weight_set` beside `role`. Omit it or use `default` to score individual benchmarks, or use `free` to score the Artificial Analysis Intelligence Index. Unknown names are rejected, and neither set falls back to the other. A `weights` object replaces the selected set's weights.
+- Each scored evaluation needs a `reference_population`. The `free` set also needs the source-verified full index version described under [Role Types](#3-role-types).
 - Each entry shows its weighted score, cost per task, and time per task.
-- The output lists the benchmarks and weights used.
+- Each agent's result names the selected set in `weight_set` and lists the effective `weights`. `weights_differ_from_default` compares those weights with the selected set, so unmodified `free` weights report `false`.
 - Candidates with missing scores, unknown costs, or no identity mapping are listed with the reason.
 - **Remaining usage** is checked: a candidate whose allowance cannot cover a task, or whose pay-per-token budget is spent, is excluded with the reason. A subscription's reset time is included when known. Low remaining allowance or a nearby reset does not change the order of eligible routes.
 - A **dominated** flag marks a candidate when another scores at least as high for no more money, and is better on at least one of the two.

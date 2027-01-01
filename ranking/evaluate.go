@@ -22,6 +22,7 @@ type AgentResult struct {
 	AgentID                  string             `json:"agent_id"`
 	Role                     string             `json:"role"`
 	Scheduling               catalog.Scheduling `json:"scheduling"`
+	WeightSet                string             `json:"weight_set"`
 	Weights                  []Weight           `json:"weights"`
 	WeightsDifferFromDefault bool               `json:"weights_differ_from_default"`
 	Ranked                   []RankedRoute      `json:"ranked"`
@@ -74,7 +75,7 @@ func Evaluate(data []byte) (Result, error) {
 	out := Result{IndexVersion: in.indexVersion, Agents: make([]AgentResult, 0, len(in.agents))}
 	for _, agent := range in.agents {
 		result := AgentResult{
-			AgentID: agent.id, Role: agent.role, Scheduling: agent.scheduling,
+			AgentID: agent.id, Role: agent.role, Scheduling: agent.scheduling, WeightSet: agent.weightSet,
 			Weights: make([]Weight, 0, len(agent.weights)), WeightsDifferFromDefault: agent.weightsDifferFromDefault,
 			Ranked: []RankedRoute{}, Excluded: []ExcludedRoute{},
 		}

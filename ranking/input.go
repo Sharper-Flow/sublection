@@ -15,10 +15,16 @@ import (
 	"github.com/Sharper-Flow/sublection/schema"
 )
 
+const (
+	defaultWeightSet = "default"
+	freeWeightSet    = "free"
+)
+
 type agentInput struct {
 	id           string
 	role         string
 	scheduling   *catalog.Scheduling
+	weightSet    string
 	weights      map[string]*big.Rat
 	profile      *schema.TaskTokenProfile
 	candidateIDs []string
@@ -131,11 +137,12 @@ func decodeInput(data []byte) (rankingInput, error) {
 }
 
 func decodeAgent(raw json.RawMessage) (agentInput, error) {
-	var agent agentInput
+	agent := agentInput{weightSet: defaultWeightSet}
 	if err := decodeObject(raw, map[string]decodeField{
 		"id":         jsonField(&agent.id),
 		"role":       jsonField(&agent.role),
 		"scheduling": jsonField(&agent.scheduling),
+		"weight_set": jsonField(&agent.weightSet),
 		"weights": func(raw json.RawMessage) error {
 			var err error
 			agent.weights, err = decodeWeights(raw)
@@ -145,6 +152,11 @@ func decodeAgent(raw json.RawMessage) (agentInput, error) {
 		"candidate_ids": jsonField(&agent.candidateIDs),
 	}); err != nil {
 		return agentInput{}, err
+	}
+	switch agent.weightSet {
+	case defaultWeightSet, freeWeightSet:
+	default:
+		return agentInput{}, fmt.Errorf("weight_set: expected %q or %q, got %q", defaultWeightSet, freeWeightSet, agent.weightSet)
 	}
 	if strings.TrimSpace(agent.id) == "" || strings.TrimSpace(agent.role) == "" || agent.profile == nil || agent.candidateIDs == nil {
 		return agentInput{}, fmt.Errorf("id, role, task_profile, and candidate_ids are required")

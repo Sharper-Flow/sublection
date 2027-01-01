@@ -20,6 +20,7 @@ type preparedAgent struct {
 	id, role                 string
 	profile                  schema.TaskTokenProfile
 	scheduling               catalog.Scheduling
+	weightSet                string
 	weights                  []weightedEvaluation
 	weightsDifferFromDefault bool
 	routes                   []scoredRoute
@@ -59,12 +60,12 @@ func prepare(data []byte) (preparedInput, error) {
 			return preparedInput{}, fmt.Errorf("agent %q: unknown role %q", agent.id, agent.role)
 		}
 		resolved := preparedAgent{
-			id: agent.id, role: agent.role, profile: *agent.profile, scheduling: role.Scheduling,
+			id: agent.id, role: agent.role, profile: *agent.profile, scheduling: role.Scheduling, weightSet: agent.weightSet,
 		}
 		if agent.scheduling != nil {
 			resolved.scheduling = *agent.scheduling
 		}
-		resolved.weights, resolved.weightsDifferFromDefault, err = resolveWeights(role, agent.weights, in.points.evaluations)
+		resolved.weights, resolved.weightsDifferFromDefault, err = resolveWeights(role, agent, roles.AAIndexVersion, in.points)
 		if err != nil {
 			return preparedInput{}, fmt.Errorf("agent %q: %w", agent.id, err)
 		}
@@ -80,15 +81,19 @@ func prepare(data []byte) (preparedInput, error) {
 	return out, nil
 }
 
-func resolveWeights(role catalog.Role, override map[string]*big.Rat, evaluations map[string]*evaluation) ([]weightedEvaluation, bool, error) {
-	defaults := make(map[string]*big.Rat, len(role.DefaultEvaluations))
-	versions := make(map[string]string, len(role.DefaultEvaluations))
-	for _, e := range role.DefaultEvaluations {
-		defaults[e.EvaluationID] = big.NewRat(int64(e.WeightPercent), 100)
+func resolveWeights(role catalog.Role, agent agentInput, catalogIndexVersion string, points *pointIndex) ([]weightedEvaluation, bool, error) {
+	builtIn, kind := role.DefaultEvaluations, "benchmark"
+	if agent.weightSet == freeWeightSet {
+		builtIn, kind = role.FreeEvaluations, "index"
+	}
+	baseline := make(map[string]*big.Rat, len(builtIn))
+	versions := make(map[string]string, len(builtIn))
+	for _, e := range builtIn {
+		baseline[e.EvaluationID] = big.NewRat(int64(e.WeightPercent), 100)
 		versions[e.EvaluationID] = e.EvaluationVersion
 	}
-	effective := defaults
-	if override != nil {
+	effective := baseline
+	if override := agent.weights; override != nil {
 		total := new(big.Rat)
 		for _, weight := range override {
 			total.Add(total, weight)
@@ -103,20 +108,26 @@ func resolveWeights(role catalog.Role, override map[string]*big.Rat, evaluations
 			}
 		}
 	}
-	differs := !maps.EqualFunc(defaults, effective, func(a, b *big.Rat) bool { return a.Cmp(b) == 0 })
+	differs := !maps.EqualFunc(baseline, effective, func(a, b *big.Rat) bool { return a.Cmp(b) == 0 })
 
 	weights := make([]weightedEvaluation, 0, len(effective))
 	for _, id := range slices.Sorted(maps.Keys(effective)) {
-		e := evaluations[id]
+		e := points.evaluations[id]
 		version := ""
 		if e != nil {
 			version = e.version
 		}
 		if !differs {
 			version = versions[id]
-			if e != nil && (e.version != version || e.kind != "benchmark") {
-				return nil, false, fmt.Errorf("default evaluation %q requires benchmark version %q; input has %s version %q",
-					id, version, e.kind, e.version)
+			if e != nil {
+				if e.version != version || e.kind != kind {
+					return nil, false, fmt.Errorf("%s evaluation %q requires %s version %q; input has %s version %q",
+						agent.weightSet, id, kind, version, e.kind, e.version)
+				}
+				if agent.weightSet == freeWeightSet && points.indexVersion != catalogIndexVersion {
+					return nil, false, fmt.Errorf("free evaluation %q requires index_version %q; input has %q",
+						id, catalogIndexVersion, points.indexVersion)
+				}
 			}
 		}
 		weights = append(weights, weightedEvaluation{id, version, effective[id]})
