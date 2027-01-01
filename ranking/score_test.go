@@ -90,6 +90,26 @@ func TestCompositeOnlyDoesNotBorrowEffortOrSupportingEvidence(t *testing.T) {
 	requireInputError(t, marshalFixture(t, fleet), "supporting_evidence[0]", "test_runner")
 }
 
+func TestRoutesCannotDisagreeOnModelIdentity(t *testing.T) {
+	agent := fleetAgent("writer", object{"synthetic-index": 1}, "first", "second")
+	first := candidate("first", "model-a", "medium")
+	points := []object{indexPoint("model-a", "medium", "8"), indexPoint("model-b", "medium", "2")}
+	for _, tc := range []struct {
+		name, aaModelID string
+	}{
+		{"different AA models", "model-b"},
+		{"mapped and unmapped", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			second := candidate("second", tc.aaModelID, "medium")
+			second["identity"].(object)["provider_model_id"] = "model-a"
+			fleet := payload(agent, []object{first, second}, points, points)
+			requireInputError(t, marshalFixture(t, fleet), "conflicting model identity", `"first"`, `"second"`,
+				`"synthetic"`, `"model-a"`, `"medium"`)
+		})
+	}
+}
+
 func TestDefaultsAndEquivalentWeightRescaling(t *testing.T) {
 	agent := fleetAgent("writer", nil, "route")
 	agent["role"] = "lead"
@@ -244,9 +264,10 @@ func effort(level string) object {
 }
 
 func candidate(id, model, level string) object {
-	identity := object{"provider": "synthetic", "provider_model_id": "model", "effort": effort(level), "status": "unmapped"}
+	identity := object{"provider": "synthetic", "provider_model_id": "unmapped-model", "effort": effort(level), "status": "unmapped"}
 	if model != "" {
 		identity["status"], identity["aa_model_id"] = "mapped", model
+		identity["provider_model_id"] = model
 	}
 	return object{"id": id, "identity": identity, "cost_type": "pay-per-token"}
 }

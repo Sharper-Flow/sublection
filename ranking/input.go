@@ -54,6 +54,11 @@ func decodeInput(data []byte) (rankingInput, error) {
 	}
 
 	in.candidates = make(map[string]candidateInput, len(candidates))
+	type providerModelEffort struct {
+		provider, model string
+		effort          schema.Effort
+	}
+	identityRoutes := make(map[providerModelEffort]string, len(candidates))
 	for i, raw := range candidates {
 		candidate, err := decodeCandidate(raw)
 		if err != nil {
@@ -61,6 +66,18 @@ func decodeInput(data []byte) (rankingInput, error) {
 		}
 		if _, exists := in.candidates[candidate.id]; exists {
 			return rankingInput{}, fmt.Errorf("duplicate candidate ID %q", candidate.id)
+		}
+		identity := candidate.identity
+		key := providerModelEffort{identity.Provider, identity.ProviderModelID, identity.Effort}
+		if firstID, exists := identityRoutes[key]; exists {
+			first := in.candidates[firstID].identity
+			if first.Status != identity.Status || first.AAModelID != identity.AAModelID {
+				return rankingInput{}, fmt.Errorf("conflicting model identity for provider %q model %q at effort %q: candidate %q is %s (AA model ID %q), candidate %q is %s (AA model ID %q)",
+					key.provider, key.model, effortName(key.effort), firstID, first.Status, first.AAModelID,
+					candidate.id, identity.Status, identity.AAModelID)
+			}
+		} else {
+			identityRoutes[key] = candidate.id
 		}
 		in.candidates[candidate.id] = candidate
 	}
