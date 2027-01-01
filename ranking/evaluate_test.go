@@ -135,6 +135,46 @@ func TestEvaluateRejectsConflictingTaskProfile(t *testing.T) {
 	}
 }
 
+func TestEvaluateSubscriptionExcludesTaskLargerThanFullAllowance(t *testing.T) {
+	_, route, fleet := singleRouteFleet() // Five input tokens and two output tokens.
+	useSubscription(route, "model")
+	route["subscription"].(object)["allowance"] = object{"unit": "tokens", "amount": 6}
+
+	got := evaluateFixture(t, fleet)
+	if len(got.Ranked) != 0 || len(got.Excluded) != 1 {
+		t.Fatalf("want seven-token task excluded on a six-token plan without usage, got %d ranked and %d excluded", len(got.Ranked), len(got.Excluded))
+	}
+	skip := got.Excluded[0]
+	if skip.RouteID != "route" || skip.Reason != "subscription-allowance" ||
+		skip.Detail != "full plan allowance cannot cover one task" || skip.SourceUsage != nil || skip.Cost == nil {
+		t.Fatalf("want full allowance exclusion without a usage snapshot: %+v", skip)
+	}
+	fit, quota := skip.Cost.FitsFullAllowance, skip.Cost.TasksRemaining
+	if fit.Value == nil || *fit.Value || quota.Value != nil || quota.UnknownReason != "current subscription usage was not supplied" {
+		t.Fatalf("want known false fit and unknown current quota, got fit %+v, quota %+v", fit, quota)
+	}
+}
+
+func TestEvaluateSubscriptionReportsUnknownFit(t *testing.T) {
+	_, route, fleet := singleRouteFleet()
+	useSubscription(route, "model")
+	route["subscription"].(object)["allowance"] = object{"unit": "unpublished", "amount": nil}
+
+	got := evaluateFixture(t, fleet)
+	if len(got.Ranked) != 0 || len(got.Excluded) != 1 {
+		t.Fatalf("want one unknown-cost exclusion, got %d ranked and %d excluded", len(got.Ranked), len(got.Excluded))
+	}
+	skip := got.Excluded[0]
+	if skip.RouteID != "route" || skip.Reason != "unknown-cost" ||
+		skip.Detail != "plan allowance is unpublished" || skip.Cost == nil {
+		t.Fatalf("want unknown cost, not an allowance rejection: %+v", skip)
+	}
+	fit := skip.Cost.FitsFullAllowance
+	if fit.Value != nil || fit.UnknownReason != "plan allowance is unpublished" {
+		t.Fatalf("want unknown fit for unpublished allowance: %+v", fit)
+	}
+}
+
 func TestEvaluateSubscriptionQuota(t *testing.T) {
 	for _, tc := range []struct {
 		name, remaining, subscription, unit, reset, wantQuota string
@@ -174,6 +214,9 @@ func TestEvaluateSubscriptionQuota(t *testing.T) {
 				}
 				ranked := got.Ranked[0]
 				source = ranked.Route
+				if fit := ranked.Cost.FitsFullAllowance; fit.Value == nil || !*fit.Value {
+					t.Fatalf("want known full allowance fit, got %+v", fit)
+				}
 				if value := ranked.Cost.TasksRemaining.Value; value != nil {
 					quota = value.String()
 				} else if ranked.Cost.TasksRemaining.UnknownReason == "" {
@@ -377,7 +420,7 @@ func TestEvaluateDoesNotCompareRoundedValues(t *testing.T) {
 	routes := []object{candidate("a", "lower", "medium"), candidate("z", "higher", "medium"), candidate("zz", "higher", "medium")}
 	for _, route := range routes {
 		useSubscription(route, route["identity"].(object)["provider_model_id"].(string))
-		route["subscription"].(object)["allowance"] = object{"unit": "tokens", "amount": 3}
+		route["subscription"].(object)["allowance"] = object{"unit": "tokens", "amount": 9}
 	}
 	routes[2]["subscription"].(object)["fee"] = object{"amount": json.Number("1.0000000000000000000000000000000000000001"), "currency": "USD"}
 	points := []object{

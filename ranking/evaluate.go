@@ -178,6 +178,9 @@ func evaluateRoute(candidate scoredRoute, profile schema.TaskTokenProfile, asOf 
 		calculated.TimePerTaskSeconds.UnknownReason = "speed evidence does not match the routed provider, model, and effort"
 	}
 	excluded.Cost = &calculated
+	if fits := calculated.FitsFullAllowance.Value; fits != nil && !*fits {
+		return exclude("subscription-allowance", "full plan allowance cannot cover one task")
+	}
 	if quota := calculated.TasksRemaining.Value; quota != nil && quota.Sign() == 0 {
 		return exclude("subscription-allowance", "remaining allowance cannot cover one task")
 	}

@@ -43,6 +43,10 @@
             "time_per_task_seconds": {
               "value": 3
             },
+            "fits_full_allowance": {
+              "value": null,
+              "unknown_reason": "not-applicable"
+            },
             "tasks_remaining": {
               "value": null,
               "unknown_reason": "not-applicable"
@@ -88,6 +92,9 @@
             "time_per_task_seconds": {
               "value": 5
             },
+            "fits_full_allowance": {
+              "value": true
+            },
             "tasks_remaining": {
               "value": 2
             },
@@ -115,6 +122,10 @@
             },
             "time_per_task_seconds": {
               "value": 1
+            },
+            "fits_full_allowance": {
+              "value": null,
+              "unknown_reason": "not-applicable"
             },
             "tasks_remaining": {
               "value": null,
@@ -173,6 +184,10 @@
               "value": null,
               "unknown_reason": "direct task time is for a different task profile and there is no throughput measurement"
             },
+            "fits_full_allowance": {
+              "value": null,
+              "unknown_reason": "not-applicable"
+            },
             "tasks_remaining": {
               "value": null,
               "unknown_reason": "not-applicable"
@@ -217,6 +232,9 @@
             "time_per_task_seconds": {
               "value": null,
               "unknown_reason": "direct task time is for a different task profile and there is no throughput measurement"
+            },
+            "fits_full_allowance": {
+              "value": true
             },
             "tasks_remaining": {
               "value": 3
@@ -274,6 +292,9 @@
             "time_per_task_seconds": {
               "value": null,
               "unknown_reason": "direct task time is for a different task profile and there is no throughput measurement"
+            },
+            "fits_full_allowance": {
+              "value": true
             },
             "tasks_remaining": {
               "value": 1
