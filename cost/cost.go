@@ -35,19 +35,22 @@ type Input struct {
 	EvaluationTime *schema.EvaluationTime
 }
 
-// Value distinguishes known zero from an unavailable or inapplicable result.
+// Value distinguishes a known value from an unavailable or inapplicable result.
 type Value[T any] struct {
 	Value         *T     `json:"value"`
 	UnknownReason string `json:"unknown_reason,omitempty"`
 }
 
 type Result struct {
-	CostType           CostType         `json:"cost_type"`
-	Amount             Value[Decimal]   `json:"amount"`
-	Currency           string           `json:"currency,omitempty"`
-	TimePerTaskSeconds Value[Decimal]   `json:"time_per_task_seconds"`
-	TasksRemaining     Value[big.Int]   `json:"tasks_remaining"`
-	ResetsAt           Value[time.Time] `json:"resets_at"`
+	CostType           CostType       `json:"cost_type"`
+	Amount             Value[Decimal] `json:"amount"`
+	Currency           string         `json:"currency,omitempty"`
+	TimePerTaskSeconds Value[Decimal] `json:"time_per_task_seconds"`
+	// FitsFullAllowance compares task consumption with the published subscription
+	// allowance, independently of remaining quota and overage policy.
+	FitsFullAllowance Value[bool]      `json:"fits_full_allowance"`
+	TasksRemaining    Value[big.Int]   `json:"tasks_remaining"`
+	ResetsAt          Value[time.Time] `json:"resets_at"`
 }
 
 func known[T any](v T) Value[T] {
@@ -71,9 +74,10 @@ func Calculate(in Input) (Result, error) {
 	}
 
 	result := Result{
-		CostType:       in.CostType,
-		TasksRemaining: unknown[big.Int](notApplicable),
-		ResetsAt:       unknown[time.Time](notApplicable),
+		CostType:          in.CostType,
+		FitsFullAllowance: unknown[bool](notApplicable),
+		TasksRemaining:    unknown[big.Int](notApplicable),
+		ResetsAt:          unknown[time.Time](notApplicable),
 	}
 	switch in.CostType {
 	case PayPerToken:
@@ -82,7 +86,7 @@ func Calculate(in Input) (Result, error) {
 		result.TimePerTaskSeconds = remoteTime(in)
 	case Subscription:
 		result.Currency = in.Subscription.Fee.Currency
-		result.Amount, result.TasksRemaining, result.ResetsAt = subscription(in)
+		subscription(in, &result)
 		result.TimePerTaskSeconds = remoteTime(in)
 	case SelfHosted:
 		result.Amount = known(Decimal{new(big.Rat)})

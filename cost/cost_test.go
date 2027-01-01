@@ -61,6 +61,13 @@ func assertUnknown[T any](t *testing.T, got cost.Value[T], reason string) {
 	}
 }
 
+func assertFit(t *testing.T, got cost.Value[bool], want bool) {
+	t.Helper()
+	if got.Value == nil || *got.Value != want || got.UnknownReason != "" {
+		t.Fatalf("fit = %+v, want %t", got, want)
+	}
+}
+
 func TestPayPerTokenChargesDisjointClasses(t *testing.T) {
 	in := paygo(workload(), schema.TokenPrices{
 		Input: number("2"), CachedInputRead: number("3"), CacheWrite: number("5"),
@@ -210,11 +217,51 @@ func TestSubscriptionTaskShareInAllowanceUnit(t *testing.T) {
 			attachQuota(&in, tc.usage)
 			got := result(t, in)
 			assertDecimal(t, got.Amount, tc.amount)
+			assertFit(t, got.FitsFullAllowance, true)
 			assertTasks(t, got.TasksRemaining, tc.tasks)
 			assertReset(t, got.ResetsAt)
 			if got.Currency != "EUR" {
 				t.Fatalf("currency = %q, want EUR", got.Currency)
 			}
+		})
+	}
+}
+
+func TestSubscriptionFullAllowanceFit(t *testing.T) {
+	t.Run("task exceeds allowance despite zero fee, paid overage and sufficient remaining usage", func(t *testing.T) {
+		in := planInput("tokens", "61.99999999999999999999", "0")
+		in.Subscription.Overage = schema.Overage{Mode: "paygo", Terms: "Synthetic paid overage"}
+		attachQuota(&in, "124")
+		got := result(t, in)
+		assertFit(t, got.FitsFullAllowance, false)
+		assertDecimal(t, got.Amount, "0")
+		assertTasks(t, got.TasksRemaining, "2")
+		assertReset(t, got.ResetsAt)
+	})
+	t.Run("task exactly fits despite invalid fee and insufficient remaining usage", func(t *testing.T) {
+		in := planInput("tokens", "62", "-1")
+		attachQuota(&in, "0")
+		got := result(t, in)
+		assertFit(t, got.FitsFullAllowance, true)
+		assertUnknown(t, got.Amount, "plan fee is invalid")
+		assertTasks(t, got.TasksRemaining, "0")
+	})
+}
+
+func TestSubscriptionFullAllowanceFitUnknown(t *testing.T) {
+	for _, tc := range []struct{ unit, allowance, reason string }{
+		{"unpublished", "", "plan allowance is unpublished"},
+		{"tokens", "", "plan allowance amount is unavailable"},
+		{"tokens", "0", "plan allowance amount is invalid"},
+		{"requests", "10", "task profile has no conversion for requests"},
+		{"messages", "10", "task profile has no conversion for messages"},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			got := result(t, planInput(tc.unit, tc.allowance, "3"))
+			if fit := got.FitsFullAllowance; fit.Value != nil || fit.UnknownReason != tc.reason {
+				t.Fatalf("fit = %+v, want unknown: %s", fit, tc.reason)
+			}
+			assertUnknown(t, got.Amount, tc.reason)
 		})
 	}
 }
@@ -233,6 +280,7 @@ func TestSubscriptionUnknownOrZeroConsumption(t *testing.T) {
 	attachQuota(&in, "5")
 	got = result(t, in)
 	assertDecimal(t, got.Amount, "0")
+	assertFit(t, got.FitsFullAllowance, true)
 	assertUnknown(t, got.TasksRemaining, "no finite task count")
 	assertReset(t, got.ResetsAt)
 }
@@ -382,6 +430,7 @@ func TestExactLargeCountsAndBalances(t *testing.T) {
 	attachQuota(&in, "162259276829213327362780991324161")
 	got := result(t, in)
 	assertDecimal(t, got.Amount, "3")
+	assertFit(t, got.FitsFullAllowance, true)
 	assertTasks(t, got.TasksRemaining, "1")
 
 	in.Profile = profile(schema.RequestGroup{Count: 1, InputTokens: 1})

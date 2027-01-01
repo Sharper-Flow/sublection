@@ -25,6 +25,10 @@ Routes:
 
 All files are local JSON. A rate card supplied with a subscription
 identifies the covered model and effort; the plan sets the cost and currency.
+The fits_full_allowance field reports whether one task uses no more than
+the full published subscription allowance, regardless of remaining quota
+or overage. Its value is null when fit is unknown or does not apply.
+
 Use --speed on a remote route. For subscription quota, supply both
 --current-usage and --evaluation-time. Pay-per-token usage is validated
 against the rate card but does not set a task quota.

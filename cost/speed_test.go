@@ -78,7 +78,7 @@ func TestSelfHostedTimeUsesMeasuredConcurrencyAndFeeStaysZero(t *testing.T) {
 	assertUnknown(t, got.TasksRemaining, "not-applicable")
 	assertUnknown(t, got.ResetsAt, "not-applicable")
 	wire, err := json.Marshal(got)
-	if err != nil || string(wire) != `{"cost_type":"self-hosted","amount":{"value":0},"time_per_task_seconds":{"value":7},"tasks_remaining":{"value":null,"unknown_reason":"not-applicable"},"resets_at":{"value":null,"unknown_reason":"not-applicable"}}` {
+	if err != nil || string(wire) != `{"cost_type":"self-hosted","amount":{"value":0},"time_per_task_seconds":{"value":7},"fits_full_allowance":{"value":null,"unknown_reason":"not-applicable"},"tasks_remaining":{"value":null,"unknown_reason":"not-applicable"},"resets_at":{"value":null,"unknown_reason":"not-applicable"}}` {
 		t.Fatalf("unexpected self-hosted JSON %s: %v", wire, err)
 	}
 
