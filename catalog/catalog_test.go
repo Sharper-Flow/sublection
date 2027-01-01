@@ -3,6 +3,8 @@ package catalog_test
 import (
 	"encoding/json"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Sharper-Flow/sublection/catalog"
@@ -10,8 +12,8 @@ import (
 
 func TestShippedCatalog(t *testing.T) {
 	shipped := shippedCatalog(t)
-	if shipped.Version != "1" || shipped.AAIndexVersion != "5.1.1" {
-		t.Fatalf("versions = catalog %q, AA index %q; want 1 and 5.1.1", shipped.Version, shipped.AAIndexVersion)
+	if shipped.Version != "2" || shipped.AAIndexVersion != "5.1.1" {
+		t.Fatalf("versions = catalog %q, AA index %q; want 2 and 5.1.1", shipped.Version, shipped.AAIndexVersion)
 	}
 
 	wantScheduling := map[string]catalog.Scheduling{
@@ -76,13 +78,89 @@ func TestShippedCatalog(t *testing.T) {
 	}
 }
 
+func TestShippedDefaultWeightAssignments(t *testing.T) {
+	type weight struct {
+		id      string
+		percent int
+	}
+	want := []struct {
+		role    string
+		weights []weight
+	}{
+		{"lead", []weight{{"aa-briefcase", 65}, {"automationbench-aa", 35}}},
+		{"product-planning", []weight{{"aa-briefcase", 55}, {"gdp-pdf", 45}}},
+		{"architecture", []weight{{"aa-briefcase", 50}, {"frontiercode-aa", 30}, {"gdp-pdf", 20}}},
+		{"advisor", []weight{{"gdp-pdf", 55}, {"aa-omniscience", 45}}},
+		{"implement-heavy", []weight{{"frontiercode-aa", 60}, {"terminal-bench", 20}, {"aa-briefcase", 20}}},
+		{"implement-normal", []weight{{"frontiercode-aa", 65}, {"terminal-bench", 35}}},
+		{"implement-light", []weight{{"automationbench-aa", 60}, {"terminal-bench", 40}}},
+		{"review", []weight{{"frontiercode-aa", 55}, {"gdp-pdf", 45}}},
+		{"verify", []weight{{"terminal-bench", 65}, {"automationbench-aa", 35}}},
+		{"repository-exploration", []weight{{"terminal-bench", 55}, {"frontiercode-aa", 45}}},
+		{"documentation-lookup", []weight{{"gdp-pdf", 70}, {"aa-omniscience", 30}}},
+		{"external-research", []weight{{"aa-omniscience", 40}, {"gdp-pdf", 35}, {"aa-briefcase", 25}}},
+		{"prose", []weight{{"aa-briefcase", 60}, {"gdp-pdf", 40}}},
+		{"ui-design", []weight{{"aa-briefcase", 75}, {"gdp-pdf", 25}}},
+	}
+	roles := shippedCatalog(t).Roles
+	if len(roles) != len(want) {
+		t.Fatalf("catalog has %d roles, want %d", len(roles), len(want))
+	}
+	for i, role := range roles {
+		if role.ID != want[i].role {
+			t.Errorf("role %d = %q, want %q", i, role.ID, want[i].role)
+		}
+		var got []weight
+		for _, evaluation := range role.DefaultEvaluations {
+			got = append(got, weight{evaluation.EvaluationID, evaluation.WeightPercent})
+		}
+		if !slices.Equal(got, want[i].weights) {
+			t.Errorf("%s ordered default weights = %v, want %v", role.ID, got, want[i].weights)
+		}
+	}
+}
+
+func TestShippedFreeWeightsUseOnlyThePublishedIntelligenceIndex(t *testing.T) {
+	want := []catalog.WeightedEvaluation{{
+		EvaluationID:      "artificial_analysis_intelligence_index",
+		EvaluationVersion: "5.1.1",
+		EvaluationName:    "Artificial Analysis Intelligence Index",
+		SourceURL:         "https://artificialanalysis.ai/methodology/intelligence-benchmarking",
+		WeightPercent:     100,
+	}}
+	for _, role := range shippedCatalog(t).Roles {
+		if !slices.Equal(role.FreeEvaluations, want) {
+			t.Errorf("%s free weights = %+v, want %+v", role.ID, role.FreeEvaluations, want)
+		}
+		if strings.TrimSpace(role.FreeWeightRationale) == "" {
+			t.Errorf("%s has no free weight rationale", role.ID)
+		}
+	}
+}
+
 func TestDefaultReturnsIndependentRoles(t *testing.T) {
 	first, second := shippedCatalog(t), shippedCatalog(t)
-	// Both levels of slices must tolerate caller overrides.
 	first.Roles[0].Scheduling = "changed"
 	first.Roles[0].DefaultEvaluations[0].WeightPercent = -1
-	if second.Roles[0].Scheduling == "changed" || second.Roles[0].DefaultEvaluations[0].WeightPercent == -1 {
+	first.WeightSets["free"] = "changed"
+	if second.Roles[0].Scheduling == "changed" || second.Roles[0].DefaultEvaluations[0].WeightPercent == -1 ||
+		second.WeightSets["free"] == "changed" {
 		t.Fatal("overriding one catalog changed an independent catalog")
+	}
+
+	// Distinct overrides expose aliasing between any pair of roles.
+	for i, role := range first.Roles {
+		role.FreeEvaluations[0].WeightPercent = -(i + 2)
+	}
+	for i, role := range first.Roles {
+		if role.FreeEvaluations[0].WeightPercent != -(i+2) || second.Roles[i].FreeEvaluations[0].WeightPercent != 100 {
+			t.Errorf("%s free weight override changed another role or catalog", role.ID)
+		}
+		for _, evaluation := range role.DefaultEvaluations {
+			if evaluation.WeightPercent < -1 {
+				t.Errorf("%s free weight override changed default evaluation %q", role.ID, evaluation.EvaluationID)
+			}
+		}
 	}
 }
 
