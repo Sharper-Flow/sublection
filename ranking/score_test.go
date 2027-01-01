@@ -111,7 +111,8 @@ func TestRoutesCannotDisagreeOnModelIdentity(t *testing.T) {
 }
 
 func TestDefaultsAndEquivalentWeightRescaling(t *testing.T) {
-	agent := fleetAgent("writer", nil, "route")
+	agent, _, fleet := singleRouteFleet()
+	delete(agent, "weights")
 	agent["role"] = "lead"
 	brief := benchmarkPoint("aa-briefcase", "1.1", "model", "medium", "8", true)
 	automation := benchmarkPoint("automationbench-aa", "1.5", "model", "medium", "3", true)
@@ -119,20 +120,24 @@ func TestDefaultsAndEquivalentWeightRescaling(t *testing.T) {
 		benchmarkPoint("aa-briefcase", "1.1", "other", "medium", "2", true),
 		benchmarkPoint("automationbench-aa", "1.5", "other", "medium", "6", true),
 	}
-	fleet := payload(agent, []object{candidate("route", "model", "medium")}, []object{brief, automation}, ref)
+	fleet["evaluation_points"], fleet["reference_population"] = []object{brief, automation}, ref
 
 	check := func() {
 		t.Helper()
-		got := prepareFixture(t, fleet).agents[0]
-		if got.weightsDifferFromDefault || got.scheduling != catalog.Blocking ||
-			len(got.weights) != 2 || got.weights[0].version != "1.1" || got.weights[0].weight.RatString() != "13/20" ||
-			got.weights[1].version != "1.5" || got.weights[1].weight.RatString() != "7/20" {
+		got := evaluateFixture(t, fleet)
+		if got.WeightSet != "default" || got.WeightsDifferFromDefault || got.Scheduling != catalog.Blocking ||
+			len(got.Weights) != 2 || got.Weights[0].EvaluationVersion != "1.1" || got.Weights[0].Weight.RatString() != "13/20" ||
+			got.Weights[1].EvaluationVersion != "1.5" || got.Weights[1].Weight.RatString() != "7/20" {
 			t.Fatalf("want catalog defaults, got %+v", got)
 		}
 		// 65% of 75 plus 35% of 25.
-		assertScore(t, got.routes[0], "115/2")
+		if len(got.Ranked) != 1 || got.Ranked[0].WeightedScore.RatString() != "115/2" {
+			t.Fatalf("want one route with score 57.5, got %+v", got)
+		}
 	}
 
+	check()
+	agent["weight_set"] = "default"
 	check()
 	agent["weights"] = object{"aa-briefcase": 130, "automationbench-aa": 70, "unused": 0}
 	check()
@@ -142,11 +147,78 @@ func TestDefaultsAndEquivalentWeightRescaling(t *testing.T) {
 
 	// An actual override can choose the supplied version, not just catalog versions.
 	agent["weights"] = object{"aa-briefcase": 1}
-	got := prepareFixture(t, fleet).agents[0]
-	if !got.weightsDifferFromDefault || len(got.weights) != 1 || got.weights[0].version != "1.2" {
+	got := evaluateFixture(t, fleet)
+	if got.WeightSet != "default" || !got.WeightsDifferFromDefault || len(got.Weights) != 1 || got.Weights[0].EvaluationVersion != "1.2" {
 		t.Fatalf("override should use the supplied benchmark version: %+v", got)
 	}
-	assertScore(t, got.routes[0], "75")
+	if len(got.Ranked) != 1 || got.Ranked[0].WeightedScore.RatString() != "75" {
+		t.Fatalf("want one route with score 75, got %+v", got)
+	}
+}
+
+func TestFreeWeightEvidence(t *testing.T) {
+	const composite = "artificial_analysis_intelligence_index"
+	for _, tc := range []struct {
+		name, evidenceID, kind, version, indexVersion string
+		override                                      object
+		differs                                       bool
+		wantError                                     []string
+	}{
+		{"equivalent override", composite, "index", "5.1.1", "5.1.1", object{composite: 7, "unused": 0}, false, nil},
+		{"wrong kind", composite, "benchmark", "5.1.1", "", nil, false, []string{"requires index version", "benchmark"}},
+		{"wrong evaluation version", composite, "index", "5.1.2", "5.1.1", nil, false, []string{"requires index version", "5.1.1", "5.1.2"}},
+		{"wrong full index version with equivalent override", composite, "index", "5.1.1", "5.1.2", object{composite: 7}, false, []string{"requires index_version", "5.1.1", "5.1.2"}},
+		{"different custom evidence", "synthetic-index", "index", "synthetic-v2", "5.1.2", object{"synthetic-index": 7}, true, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			agent, _, fleet := singleRouteFleet()
+			agent["weight_set"] = "free"
+			delete(agent, "weights")
+			if tc.override != nil {
+				agent["weights"] = tc.override
+			}
+			point := benchmarkPoint(tc.evidenceID, tc.version, "model", "medium", "5", true)
+			point["kind"] = tc.kind
+			if tc.indexVersion != "" {
+				point["index_version"] = tc.indexVersion
+			}
+			fleet["evaluation_points"], fleet["reference_population"] = []object{point}, []object{point}
+			if tc.wantError != nil {
+				requireInputError(t, marshalFixture(t, fleet), tc.wantError...)
+				return
+			}
+			got := evaluateFixture(t, fleet)
+			if got.WeightSet != "free" || got.WeightsDifferFromDefault != tc.differs ||
+				len(got.Weights) != 1 || got.Weights[0].EvaluationID != tc.evidenceID ||
+				got.Weights[0].EvaluationVersion != tc.version || got.Weights[0].Weight.RatString() != "1" ||
+				len(got.Ranked) != 1 || got.Ranked[0].WeightedScore.RatString() != "50" {
+				t.Fatalf("unexpected free ranking: %+v", got)
+			}
+		})
+	}
+}
+
+func TestWeightSetIsPerAgentWithoutFallback(t *testing.T) {
+	paid, _, fleet := singleRouteFleet()
+	delete(paid, "weights")
+	free := fleetAgent("free-writer", nil, "route")
+	free["weight_set"] = "free"
+	points := []object{
+		benchmarkPoint("aa-briefcase", "1.1", "model", "medium", "5", true),
+		benchmarkPoint("gdp-pdf", "1.1", "model", "medium", "5", true),
+	}
+	fleet["agents"] = []object{free, paid}
+	fleet["evaluation_points"], fleet["reference_population"] = points, points
+	got, err := Evaluate(marshalFixture(t, fleet))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Agents) != 2 || got.Agents[0].WeightSet != "free" || len(got.Agents[0].Ranked) != 0 ||
+		len(got.Agents[0].Excluded) != 1 || got.Agents[0].Excluded[0].Reason != "missing-evaluations" ||
+		!slices.Equal(got.Agents[0].Excluded[0].MissingEvaluations, []string{"artificial_analysis_intelligence_index"}) ||
+		got.Agents[1].WeightSet != "default" || len(got.Agents[1].Ranked) != 1 {
+		t.Fatalf("expected only the default agent to rank the route: %+v", got)
+	}
 }
 
 func TestPointConflictsAcrossCandidateAndReferenceSets(t *testing.T) {
@@ -211,6 +283,11 @@ func TestRankingInputIsStrict(t *testing.T) {
 		{`"id":"writer"`, `"id":"writer","edit":true`, `unknown field "edit"`},
 		{`"role":"prose"`, `"role":"invented"`, `unknown role "invented"`},
 		{`"role":"prose"`, `"role":"prose","scheduling":"urgent"`, `invalid scheduling "urgent"`},
+		{`"role":"prose"`, `"role":"prose","weight_set":"other"`, `weight_set: expected "default" or "free", got "other"`},
+		{`"role":"prose"`, `"role":"prose","weight_set":""`, `weight_set: expected "default" or "free", got ""`},
+		{`"role":"prose"`, `"role":"prose","weight_set":null`, `field "weight_set" cannot be null`},
+		{`"role":"prose"`, `"role":"prose","weight_set":1`, `weight_set: json: cannot unmarshal number`},
+		{`"role":"prose"`, `"role":"prose","weight_set":"default","weight_set":"free"`, `duplicate field "weight_set"`},
 		{`"role":"prose"`, `"role":"prose","weights":null`, `field "weights" cannot be null`},
 		{`"role":"prose"`, `"role":"prose","weights":{}`, `weights must have a positive total`},
 		{`"role":"prose"`, `"role":"prose","weights":{"a":0}`, `weights must have a positive total`},
@@ -323,8 +400,8 @@ func assertScore(t *testing.T, route scoredRoute, want string) {
 
 func requireInputError(t *testing.T, data []byte, substrings ...string) {
 	t.Helper()
-	got, err := prepare(data)
-	if err == nil || len(got.agents) != 0 {
+	got, err := Evaluate(data)
+	if err == nil || len(got.Agents) != 0 {
 		t.Fatalf("want no result and an input error, got %+v, %v", got, err)
 	}
 	for _, s := range substrings {

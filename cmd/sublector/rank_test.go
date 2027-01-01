@@ -42,7 +42,7 @@ func TestRankBinary(t *testing.T) {
 		t.Fatalf("run sublector: %v", err)
 		return nil, "", 0
 	}
-	success := func(input []byte, args ...string) []byte {
+	success := func(t *testing.T, input []byte, args ...string) []byte {
 		t.Helper()
 		out, stderr, code := run(input, args...)
 		if stderr != "" || code != 0 {
@@ -50,40 +50,125 @@ func TestRankBinary(t *testing.T) {
 		}
 		return out
 	}
-	first := success(nil, "rank", fixture)
-	// Reference [2,4,6,8]: Cedar's 7 beats three scores (75), Pine's
-	// 5 beats two (50). The API charges $1/$2 per input/output token.
-	// The plan charges $16 for 16 tokens and has 14 remaining. The local
-	// deployment measures 4 output tokens/s across two slots.
-	readJSON := func(data []byte) any {
-		t.Helper()
-		if !json.Valid(data) {
-			t.Fatalf("want one valid JSON document, got %s", data)
-		}
-		d := json.NewDecoder(bytes.NewReader(data))
-		d.UseNumber()
-		var value any
-		if err := d.Decode(&value); err != nil {
+	t.Run("free", func(t *testing.T) {
+		const composite = "artificial_analysis_intelligence_index"
+		type object = map[string]any
+		var fleet object
+		if err := json.Unmarshal(payload, &fleet); err != nil {
 			t.Fatal(err)
 		}
-		return value
-	}
-	if !reflect.DeepEqual(readJSON(first), readJSON(expected)) {
-		t.Fatalf("sublector rank produced\n%s\nwant\n%s", first, expected)
-	}
-	if second := success(nil, "rank", fixture); !bytes.Equal(second, first) {
-		t.Fatalf("repeated run changed bytes:\n%s\n%s", first, second)
-	}
-	if stdin := success(payload, "rank", "-"); !bytes.Equal(stdin, first) {
-		t.Fatalf("stdin and file differ:\n%s\n%s", stdin, first)
-	}
-	if help := success(nil, "rank", "--help"); !bytes.Contains(help, []byte("Usage: sublector rank FILE")) ||
-		!bytes.Contains(help, []byte("sublector rank -")) {
-		t.Fatalf("rank help = %q", help)
-	}
-	if help := success(nil, "help"); !bytes.Contains(help, []byte("rank")) {
-		t.Fatalf("rank missing from command list: %q", help)
-	}
+		agent := fleet["agents"].([]any)[0].(object)
+		agent["weight_set"] = "free"
+		delete(agent, "weights")
+		agent["candidate_ids"] = []string{"local", "missing", "api"}
+		fleet["agents"] = []object{agent}
+		for _, set := range []string{"evaluation_points", "reference_population"} {
+			for _, raw := range fleet[set].([]any) {
+				point := raw.(object)
+				point["evaluation_id"] = composite
+				point["evaluation_version"] = "5.1.1"
+			}
+		}
+		for _, raw := range fleet["candidates"].([]any) {
+			route := raw.(object)
+			if route["id"] == "high" {
+				route["id"] = "missing"
+				identity := route["identity"].(object)
+				identity["provider_model_id"], identity["aa_model_id"] = "fir", "fir"
+			}
+		}
+		fleet["evaluation_points"] = append(fleet["evaluation_points"].([]any), object{
+			"aa_model_id": "fir", "effort": object{"status": "applicable", "level": "medium"},
+			"kind": "index", "evaluation_id": composite, "evaluation_version": "5.1.1", "index_version": "5.1.1",
+			"score": 9, "scale": object{"unit": "points"}, "higher_is_better": true,
+		})
+		input, err := json.Marshal(fleet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first := success(t, input, "rank", "-")
+		if second := success(t, input, "rank", "-"); !bytes.Equal(second, first) {
+			t.Fatalf("repeated free run changed bytes:\n%s\n%s", first, second)
+		}
+		var result struct {
+			IndexVersion string `json:"index_version"`
+			Agents       []struct {
+				WeightSet                string `json:"weight_set"`
+				WeightsDifferFromDefault bool   `json:"weights_differ_from_default"`
+				Weights                  []struct {
+					EvaluationID      string      `json:"evaluation_id"`
+					EvaluationVersion string      `json:"evaluation_version"`
+					Weight            json.Number `json:"weight"`
+				}
+				Ranked []struct {
+					ModelID       string      `json:"provider_model_id"`
+					WeightedScore json.Number `json:"weighted_score"`
+				}
+				Excluded []struct {
+					ModelID            string   `json:"provider_model_id"`
+					Reason             string   `json:"reason"`
+					MissingEvaluations []string `json:"missing_evaluations"`
+				}
+			}
+		}
+		if err := json.Unmarshal(first, &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.IndexVersion != "5.1.1" || len(result.Agents) != 1 {
+			t.Fatalf("unexpected free result: %s", first)
+		}
+		got := result.Agents[0]
+		if got.WeightSet != "free" || got.WeightsDifferFromDefault || len(got.Weights) != 1 ||
+			got.Weights[0].EvaluationID != composite || got.Weights[0].EvaluationVersion != "5.1.1" ||
+			got.Weights[0].Weight != "1" {
+			t.Fatalf("unexpected free weights: %s", first)
+		}
+		// Against [2,4,6,8], Cedar's 7 beats three and Pine's 5 beats two.
+		if len(got.Ranked) != 2 || got.Ranked[0].ModelID != "cedar" || got.Ranked[0].WeightedScore != "75" ||
+			got.Ranked[1].ModelID != "pine" || got.Ranked[1].WeightedScore != "50" {
+			t.Fatalf("unexpected free ranking: %s", first)
+		}
+		if len(got.Excluded) != 1 || got.Excluded[0].ModelID != "fir" || got.Excluded[0].Reason != "missing-evaluations" ||
+			!reflect.DeepEqual(got.Excluded[0].MissingEvaluations, []string{composite}) {
+			t.Fatalf("unexpected free exclusions: %s", first)
+		}
+	})
+	t.Run("default", func(t *testing.T) {
+		first := success(t, nil, "rank", fixture)
+		// Reference [2,4,6,8]: Cedar's 7 beats three scores (75), Pine's
+		// 5 beats two (50). The API charges $1/$2 per input/output token.
+		// The plan charges $16 for 16 tokens and has 14 remaining. The local
+		// deployment measures 4 output tokens/s across two slots.
+		readJSON := func(data []byte) any {
+			t.Helper()
+			if !json.Valid(data) {
+				t.Fatalf("want one valid JSON document, got %s", data)
+			}
+			d := json.NewDecoder(bytes.NewReader(data))
+			d.UseNumber()
+			var value any
+			if err := d.Decode(&value); err != nil {
+				t.Fatal(err)
+			}
+			return value
+		}
+		if !reflect.DeepEqual(readJSON(first), readJSON(expected)) {
+			t.Fatalf("sublector rank produced\n%s\nwant\n%s", first, expected)
+		}
+		if second := success(t, nil, "rank", fixture); !bytes.Equal(second, first) {
+			t.Fatalf("repeated run changed bytes:\n%s\n%s", first, second)
+		}
+		if stdin := success(t, payload, "rank", "-"); !bytes.Equal(stdin, first) {
+			t.Fatalf("stdin and file differ:\n%s\n%s", stdin, first)
+		}
+		if help := success(t, nil, "rank", "--help"); !bytes.Contains(help, []byte("Usage: sublector rank FILE")) ||
+			!bytes.Contains(help, []byte("sublector rank -")) || !bytes.Contains(help, []byte("weight_set")) {
+			t.Fatalf("rank help = %q", help)
+		}
+		if help := success(t, nil, "help"); !bytes.Contains(help, []byte("rank")) {
+			t.Fatalf("rank missing from command list: %q", help)
+		}
+	})
 	for _, tc := range []struct {
 		name string
 		args []string

@@ -21,6 +21,8 @@ Read one local ranking JSON payload from FILE or standard input and write one
 JSON result. The payload contains agents with task profiles and reachable
 candidate IDs, candidates with exact model/effort identities and route terms,
 evaluation_points, and a reference_population for the scored evaluations.
+Each agent can set weight_set to "free" to use the composite index score;
+omitting weight_set or setting it to "default" uses the benchmark set.
 `
 
 func runRank(args []string, stdout, stderr io.Writer) int {
