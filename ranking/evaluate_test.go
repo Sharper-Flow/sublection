@@ -110,6 +110,31 @@ func TestEvaluateRejectsInvalidPayload(t *testing.T) {
 	}
 }
 
+func TestEvaluateRejectsConflictingTaskProfile(t *testing.T) {
+	_, route, fleet := singleRouteFleet()
+	route["speed"] = directSpeed("model", "medium", "synthetic:writer", "3")
+	second := fleetAgent("other-writer", object{"synthetic-index": 1}, "route")
+	profile := second["task_profile"].(object)
+	profile["profile_id"] = "synthetic:writer"
+	fleet["agents"] = append(fleet["agents"].([]object), second)
+
+	shared, err := Evaluate(marshalFixture(t, fleet))
+	if err != nil || len(shared.Agents) != 2 || len(shared.Agents[1].Ranked) != 1 {
+		t.Fatalf("matching workloads may share a profile ID: %+v, %v", shared, err)
+	}
+	time := shared.Agents[1].Ranked[0].Cost.TimePerTaskSeconds
+	if time.Value == nil || time.Value.RatString() != "3" {
+		t.Fatalf("want shared measurement for matching workloads, got %+v", time)
+	}
+
+	profile["request_groups"].([]object)[0]["output_tokens"] = 50
+	got, err := Evaluate(marshalFixture(t, fleet))
+	if err == nil || !strings.Contains(err.Error(), "conflicting task_profile") ||
+		!strings.Contains(err.Error(), "synthetic:writer") || len(got.Agents) != 0 {
+		t.Fatalf("want named profile conflict and no ranking, got %+v, %v", got, err)
+	}
+}
+
 func TestEvaluateSubscriptionQuota(t *testing.T) {
 	for _, tc := range []struct {
 		name, remaining, subscription, unit, reset, wantQuota string
@@ -208,6 +233,44 @@ func TestEvaluatePaygoBudget(t *testing.T) {
 				}
 			} else if len(got.Ranked) != 1 || len(got.Excluded) != 0 || got.Ranked[0].PaygoBudgetStatus != tc.status {
 				t.Fatalf("want a usable route with budget status %s: %+v", tc.status, got)
+			}
+		})
+	}
+}
+
+func TestEvaluatePaygoBudgetObservationTime(t *testing.T) {
+	for _, tc := range []struct {
+		name, observed, asOf string
+		reached              bool
+	}{
+		{"before evaluation", "2026-04-01t01:30:00+01:00", evaluatedAt, true},
+		{"at evaluation", "2026-04-01t01:00:00z", evaluatedAt, true},
+		{"after evaluation", "2026-04-01T01:00:01Z", evaluatedAt, false},
+		{"subnanosecond after evaluation", "2026-04-01T01:00:00.0000000001Z", evaluatedAt, false},
+		{"evaluation has unsupported precision", observedAt, "2026-04-01T01:00:00.0000000001Z", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			agent, route, fleet := singleRouteFleet()
+			other := candidate("a", "model", "medium")
+			other["rate_card"] = route["rate_card"]
+			agent["candidate_ids"] = []string{"route", "a"}
+			fleet["candidates"] = []object{route, other}
+			fleet["evaluation_time"] = object{"as_of": tc.asOf}
+			route["current_usage"] = object{
+				"observed_at": tc.observed,
+				"paygo":       object{"account_id": "usage", "currency": "USD", "spend": 1, "budget": 1},
+			}
+			got := evaluateFixture(t, fleet)
+			if tc.reached {
+				if len(got.Ranked) != 1 || got.Ranked[0].RouteID != "a" || len(got.Excluded) != 1 ||
+					got.Excluded[0].RouteID != "route" || got.Excluded[0].Reason != "paygo-budget-reached" {
+					t.Fatalf("want only the observed spent route excluded, got %+v", got)
+				}
+			} else if len(got.Excluded) != 0 || len(got.Ranked) != 2 ||
+				got.Ranked[0].RouteID != "a" || got.Ranked[1].RouteID != "route" ||
+				got.Ranked[1].PaygoBudgetStatus != "unknown" || got.Ranked[1].SourceUsage == nil ||
+				got.Ranked[1].SourceUsage.ObservedAt != tc.observed {
+				t.Fatalf("want both routes in route ID order and unknown budget status with the source snapshot, got %+v", got)
 			}
 		})
 	}

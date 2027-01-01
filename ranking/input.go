@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -83,6 +84,7 @@ func decodeInput(data []byte) (rankingInput, error) {
 	}
 
 	seen := make(map[string]bool, len(agents))
+	profiles := make(map[string]*schema.TaskTokenProfile, len(agents))
 	for i, raw := range agents {
 		agent, err := decodeAgent(raw)
 		if err != nil {
@@ -92,6 +94,16 @@ func decodeInput(data []byte) (rankingInput, error) {
 			return rankingInput{}, fmt.Errorf("duplicate agent ID %q", agent.id)
 		}
 		seen[agent.id] = true
+		profile := agent.profile
+		if first, exists := profiles[profile.ProfileID]; exists {
+			// The profile ID identifies the workload, not the agent using it.
+			if !reflect.DeepEqual(first.RequestGroups, profile.RequestGroups) ||
+				!reflect.DeepEqual(first.AllowanceConversion, profile.AllowanceConversion) {
+				return rankingInput{}, fmt.Errorf("conflicting task_profile ID %q for agents %q and %q", profile.ProfileID, first.AgentID, agent.id)
+			}
+		} else {
+			profiles[profile.ProfileID] = profile
+		}
 		reachable := make(map[string]bool, len(agent.candidateIDs))
 		for _, id := range agent.candidateIDs {
 			if _, exists := in.candidates[id]; !exists {

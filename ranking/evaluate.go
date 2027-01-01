@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Sharper-Flow/sublection/catalog"
 	"github.com/Sharper-Flow/sublection/cost"
@@ -182,7 +183,7 @@ func evaluateRoute(candidate scoredRoute, profile schema.TaskTokenProfile, asOf 
 	}
 	var budgetStatus string
 	if terms.CostType == cost.PayPerToken {
-		budgetStatus = paygoBudgetStatus(terms.CurrentUsage)
+		budgetStatus = paygoBudgetStatus(terms.CurrentUsage, asOf)
 		if budgetStatus == "reached" {
 			return exclude("paygo-budget-reached", "known spend is at or above the budget")
 		}
@@ -195,14 +196,39 @@ func evaluateRoute(candidate scoredRoute, profile schema.TaskTokenProfile, asOf 
 	}, nil, nil
 }
 
-func paygoBudgetStatus(usage *schema.CurrentUsage) string {
+func paygoBudgetStatus(usage *schema.CurrentUsage, asOf *schema.EvaluationTime) string {
 	if usage == nil || usage.Paygo.Spend == nil || usage.Paygo.Budget == nil {
 		return "unknown"
+	}
+	// Without an evaluation time, use the supplied snapshot as-is.
+	if asOf != nil {
+		observed, observedOK := parseBudgetTimestamp(usage.ObservedAt)
+		evaluation, evaluationOK := parseBudgetTimestamp(asOf.AsOf)
+		if !observedOK || !evaluationOK || observed.After(evaluation) {
+			return "unknown"
+		}
 	}
 	if exactNumber(*usage.Paygo.Spend).Cmp(exactNumber(*usage.Paygo.Budget)) >= 0 {
 		return "reached"
 	}
 	return "below-budget"
+}
+
+// Schema decoding has already checked RFC 3339 syntax. Go needs uppercase
+// separators and cannot compare leap seconds or subnanosecond instants safely.
+func parseBudgetTimestamp(s string) (time.Time, bool) {
+	t, err := time.ParseInLocation(time.RFC3339Nano, strings.ToUpper(s), time.UTC)
+	if err != nil {
+		return time.Time{}, false
+	}
+	if dot := strings.IndexByte(s, '.'); dot >= 0 {
+		for i := dot + 10; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
+			if s[i] != '0' {
+				return time.Time{}, false
+			}
+		}
+	}
+	return t, true
 }
 
 func markDominance(ranked []RankedRoute) {
