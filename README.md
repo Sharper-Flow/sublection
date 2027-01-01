@@ -104,7 +104,9 @@ When the inputs cannot support a cost, the result is an explicit unknown with th
 
 ### 3. Role Types
 
-`sublector roles` prints the versioned catalog as deterministic JSON without network access. The catalog gives the Artificial Analysis Intelligence Index version and, for each role, a stable ID, description, scheduling default, and weighted benchmark defaults.
+`sublector roles` prints the versioned catalog as deterministic JSON without network access. The catalog gives the Artificial Analysis Intelligence Index version and, for each role, a stable ID, description, scheduling default, and two sets of weights. `default_evaluations`, named `default`, uses individual benchmarks. `free_evaluations`, named `free`, uses the Intelligence Index available on Artificial Analysis's free tier.
+
+The `free` set gives every role the same score weights, so it cannot distinguish role-specific strengths. A model missing a weighted score is excluded, with no fallback. The free API reports the index version only as major.minor. That alone does not meet the [evaluation point](schema/contracts/aa-evaluation-point.json) requirement for a source-verified major.minor.patch version.
 
 Match each agent's duties to a role description. A **blocking** default means the caller normally waits for the result; a **background** default means the caller normally continues other work. The caller can override the mark or benchmark weights per agent. The caller chooses a role, not its internal capabilities.
 
