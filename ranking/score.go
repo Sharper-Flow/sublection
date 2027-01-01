@@ -13,6 +13,7 @@ import (
 type preparedInput struct {
 	agents         []preparedAgent
 	evaluationTime *schema.EvaluationTime
+	indexVersion   string
 }
 
 type preparedAgent struct {
@@ -51,7 +52,7 @@ func prepare(data []byte) (preparedInput, error) {
 		byID[role.ID] = role
 	}
 
-	out := preparedInput{evaluationTime: in.evaluationTime}
+	out := preparedInput{evaluationTime: in.evaluationTime, indexVersion: in.points.indexVersion}
 	for _, agent := range in.agents {
 		role, found := byID[agent.role]
 		if !found {

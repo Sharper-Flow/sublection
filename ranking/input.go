@@ -164,6 +164,11 @@ func decodeCandidate(raw json.RawMessage) (candidateInput, error) {
 	if strings.TrimSpace(route.id) == "" || route.identity == nil || strings.TrimSpace(string(route.terms.CostType)) == "" {
 		return candidateInput{}, fmt.Errorf("id, identity, and cost_type are required")
 	}
+	switch route.terms.CostType {
+	case cost.PayPerToken, cost.Subscription, cost.SelfHosted:
+	default:
+		return candidateInput{}, fmt.Errorf("candidate %q: unknown cost type %q", route.id, route.terms.CostType)
+	}
 	return route, nil
 }
 
