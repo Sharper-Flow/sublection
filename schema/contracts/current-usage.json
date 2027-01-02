@@ -50,7 +50,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "unit": {"enum": ["tokens", "requests", "messages", "unpublished"]},
+        "unit": {
+          "enum": ["tokens", "requests", "messages", "credits", "usage_dollars", "unpublished"],
+          "description": "Plan quota unit. Usage dollars measure quota, not money charged."
+        },
         "amount": {
           "anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}],
           "description": "Amount in the stated unit; null means unknown where allowed."

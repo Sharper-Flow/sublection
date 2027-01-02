@@ -21,18 +21,19 @@ const (
 )
 
 // Input takes one cost route and its decoded terms. Concurrency applies only
-// to SelfHosted. A subscription may take a rate card to identify a covered
-// model and effort for speed evidence; the card does not affect plan charges.
+// to SelfHosted. ProviderModelID selects the subscription meter's model. A
+// subscription may take a rate card for model and effort identity only.
 type Input struct {
-	CostType       CostType
-	Profile        schema.TaskTokenProfile
-	RateCard       *schema.ModelRateCard
-	Subscription   *schema.Subscription
-	Deployment     *schema.SelfHostedDeployment
-	Concurrency    schema.Count
-	Speed          *schema.Speed
-	CurrentUsage   *schema.CurrentUsage
-	EvaluationTime *schema.EvaluationTime
+	CostType        CostType
+	Profile         schema.TaskTokenProfile
+	RateCard        *schema.ModelRateCard
+	Subscription    *schema.Subscription
+	ProviderModelID string
+	Deployment      *schema.SelfHostedDeployment
+	Concurrency     schema.Count
+	Speed           *schema.Speed
+	CurrentUsage    *schema.CurrentUsage
+	EvaluationTime  *schema.EvaluationTime
 }
 
 // Value distinguishes a known value from an unavailable or inapplicable result.
@@ -42,15 +43,21 @@ type Value[T any] struct {
 }
 
 type Result struct {
-	CostType           CostType       `json:"cost_type"`
-	Amount             Value[Decimal] `json:"amount"`
-	Currency           string         `json:"currency,omitempty"`
-	TimePerTaskSeconds Value[Decimal] `json:"time_per_task_seconds"`
+	CostType             CostType              `json:"cost_type"`
+	Amount               Value[Decimal]        `json:"amount"`
+	Currency             string                `json:"currency,omitempty"`
+	AllowanceConsumption *AllowanceConsumption `json:"allowance_consumption,omitempty"`
+	TimePerTaskSeconds   Value[Decimal]        `json:"time_per_task_seconds"`
 	// FitsFullAllowance compares task consumption with the published subscription
 	// allowance, independently of remaining quota and overage policy.
 	FitsFullAllowance Value[bool]      `json:"fits_full_allowance"`
 	TasksRemaining    Value[big.Int]   `json:"tasks_remaining"`
 	ResetsAt          Value[time.Time] `json:"resets_at"`
+}
+
+type AllowanceConsumption struct {
+	Unit string `json:"unit"`
+	Value[Decimal]
 }
 
 func known[T any](v T) Value[T] {
@@ -110,6 +117,9 @@ func validEffort(e schema.Effort) bool {
 }
 
 func validateRoute(in Input) error {
+	if in.ProviderModelID != "" && in.CostType != Subscription {
+		return fmt.Errorf("explicit provider model requires a subscription")
+	}
 	switch in.CostType {
 	case PayPerToken:
 		rate := in.RateCard
@@ -144,6 +154,20 @@ func validateRoute(in Input) error {
 			}
 			if rate.Provider != plan.Provider || !slices.Contains(plan.CoveredModels, rate.ProviderModelID) {
 				return fmt.Errorf("rate card provider %q and model %q are not covered by the subscription", rate.Provider, rate.ProviderModelID)
+			}
+			if in.ProviderModelID != "" && in.ProviderModelID != rate.ProviderModelID {
+				return fmt.Errorf("selected model %q does not match rate card model %q", in.ProviderModelID, rate.ProviderModelID)
+			}
+		}
+		if in.ProviderModelID != "" && (strings.TrimSpace(in.ProviderModelID) == "" || !slices.Contains(plan.CoveredModels, in.ProviderModelID)) {
+			return fmt.Errorf("selected model %q is not covered by the subscription", in.ProviderModelID)
+		}
+		if plan.AllowanceRatesPerMillion != nil && plan.Allowance.Unit != "credits" && plan.Allowance.Unit != "usage_dollars" {
+			return fmt.Errorf("subscription allowance rates require credits or usage_dollars")
+		}
+		for model := range plan.AllowanceRatesPerMillion {
+			if strings.TrimSpace(model) == "" || !slices.Contains(plan.CoveredModels, model) {
+				return fmt.Errorf("subscription allowance rates contain a model not covered by the subscription")
 			}
 		}
 		if usage := in.CurrentUsage; usage != nil && (usage.Subscription == nil || usage.Paygo != nil) {

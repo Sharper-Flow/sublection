@@ -33,17 +33,27 @@ func (c *Count) UnmarshalJSON(data []byte) error {
 }
 
 type Subscription struct {
-	SubscriptionID string       `json:"subscription_id"`
-	Provider       string       `json:"provider"`
-	Fee            Fee          `json:"fee"`
-	BillingPeriod  Period       `json:"billing_period"`
-	Allowance      Allowance    `json:"allowance"`
-	ResetWindow    *ResetWindow `json:"reset_window"`
-	CoveredModels  []string     `json:"covered_models"`
-	Overage        Overage      `json:"overage"`
+	SubscriptionID           string                    `json:"subscription_id"`
+	Provider                 string                    `json:"provider"`
+	Fee                      Fee                       `json:"fee"`
+	BillingPeriod            Period                    `json:"billing_period"`
+	Allowance                Allowance                 `json:"allowance"`
+	ResetWindow              *ResetWindow              `json:"reset_window"`
+	CoveredModels            []string                  `json:"covered_models"`
+	AllowanceRatesPerMillion map[string]AllowanceRates `json:"allowance_rates_per_million,omitempty"`
+	Overage                  Overage                   `json:"overage"`
 }
 
 func (Subscription) topic() string { return "subscription" }
+
+// AllowanceRates measures plan units per million tokens. Nil means unpublished.
+type AllowanceRates struct {
+	Input           *json.Number `json:"input,omitempty"`
+	CachedInputRead *json.Number `json:"cached_input_read,omitempty"`
+	CacheWrite      *json.Number `json:"cache_write,omitempty"`
+	Output          *json.Number `json:"output,omitempty"`
+	Reasoning       *json.Number `json:"reasoning,omitempty"`
+}
 
 type Fee struct {
 	Amount   json.Number `json:"amount"`

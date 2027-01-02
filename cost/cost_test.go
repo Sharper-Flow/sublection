@@ -203,12 +203,12 @@ func assertReset(t *testing.T, got cost.Value[time.Time]) {
 
 func TestSubscriptionTaskShareInAllowanceUnit(t *testing.T) {
 	for _, tc := range []struct {
-		unit, allowance, usage, amount, tasks string
+		unit, allowance, usage, consumed, amount, tasks string
 	}{
-		{"tokens", "124", "185.99999999999999999999", "3/2", "2"},
-		{"tokens", "124", "186", "3/2", "3"},
-		{"requests", "21", "20.999", "1", "2"},
-		{"messages", "9", "12", "1", "4"},
+		{"tokens", "124", "185.99999999999999999999", "62", "3/2", "2"},
+		{"tokens", "124", "186", "62", "3/2", "3"},
+		{"requests", "21", "20.999", "7", "1", "2"},
+		{"messages", "9", "12", "3", "1", "4"},
 	} {
 		t.Run(tc.unit+"/"+tc.usage, func(t *testing.T) {
 			in := planInput(tc.unit, tc.allowance, "3")
@@ -216,6 +216,10 @@ func TestSubscriptionTaskShareInAllowanceUnit(t *testing.T) {
 			in.Profile.AllowanceConversion = &schema.AllowanceConversion{RequestsPerTask: &requests, MessagesPerTask: &messages}
 			attachQuota(&in, tc.usage)
 			got := result(t, in)
+			if got.AllowanceConsumption == nil || got.AllowanceConsumption.Unit != tc.unit {
+				t.Fatalf("unexpected allowance consumption: %+v", got.AllowanceConsumption)
+			}
+			assertDecimal(t, got.AllowanceConsumption.Value, tc.consumed)
 			assertDecimal(t, got.Amount, tc.amount)
 			assertFit(t, got.FitsFullAllowance, true)
 			assertTasks(t, got.TasksRemaining, tc.tasks)
@@ -224,6 +228,62 @@ func TestSubscriptionTaskShareInAllowanceUnit(t *testing.T) {
 				t.Fatalf("currency = %q, want EUR", got.Currency)
 			}
 		})
+	}
+}
+
+func TestWeightedAllowanceCacheAndOutputMixes(t *testing.T) {
+	in := planInput("credits", "0.24", "12")
+	in.ProviderModelID = "example-model"
+	in.Subscription.AllowanceRatesPerMillion = map[string]schema.AllowanceRates{
+		"example-model": {CachedInputRead: number("0.5"), Output: number("2.5")},
+	}
+	// Both tasks have two requests and 120,000 tokens total. One swaps
+	// 30,000 cached reads per request for the same number of output tokens.
+	// Totals are 0.12 and 0.24 credits; other token classes need no rates.
+	for _, tc := range []struct {
+		cache, output              schema.Count
+		balance, units, fee, tasks string
+	}{
+		{45_000, 15_000, "0.3599999999999999999999", "0.12", "6", "2"},
+		{15_000, 45_000, "0.48", "0.24", "12", "2"},
+	} {
+		in.Profile = profile(schema.RequestGroup{Count: 2, CachedInputReadTokens: tc.cache, OutputTokens: tc.output})
+		attachQuota(&in, tc.balance)
+		got := result(t, in)
+		assertDecimal(t, got.AllowanceConsumption.Value, tc.units)
+		assertDecimal(t, got.Amount, tc.fee)
+		assertFit(t, got.FitsFullAllowance, true)
+		assertTasks(t, got.TasksRemaining, tc.tasks)
+	}
+	in.Subscription.Allowance.Amount = number("0.2399999999999999999999")
+	assertFit(t, result(t, in).FitsFullAllowance, false)
+}
+
+func TestWeightedAllowanceExplicitZero(t *testing.T) {
+	in := planInput("usage_dollars", "10", "3")
+	in.ProviderModelID = "example-model"
+	in.Profile = profile(schema.RequestGroup{Count: 2, ReasoningTokens: 100})
+	in.Subscription.AllowanceRatesPerMillion = map[string]schema.AllowanceRates{
+		"example-model": {Reasoning: number("0")},
+	}
+	attachQuota(&in, "0")
+	got := result(t, in)
+	assertDecimal(t, got.AllowanceConsumption.Value, "0")
+	assertDecimal(t, got.Amount, "0")
+	assertFit(t, got.FitsFullAllowance, true)
+	assertUnknown(t, got.TasksRemaining, "no finite task count")
+	assertReset(t, got.ResetsAt)
+}
+
+func TestWeightedAllowanceRejectsUncoveredRateRow(t *testing.T) {
+	in := planInput("credits", "10", "3")
+	in.ProviderModelID = "example-model"
+	in.Subscription.AllowanceRatesPerMillion = map[string]schema.AllowanceRates{
+		"example-model": {},
+		"uncovered":     {},
+	}
+	if _, err := cost.Calculate(in); err == nil || !strings.Contains(err.Error(), "rates contain a model not covered") {
+		t.Fatalf("want uncovered rate row error, got %v", err)
 	}
 }
 

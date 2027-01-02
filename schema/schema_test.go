@@ -61,6 +61,87 @@ func TestSubscriptionAllowance(t *testing.T) {
 	})))
 }
 
+func TestWeightedAllowanceExamples(t *testing.T) {
+	t.Run("subscription", func(t *testing.T) {
+		got := mustDecode[schema.Subscription](t, example(t, "subscription-weighted"))
+		if got.Allowance.Unit != "credits" || got.Allowance.Amount == nil || *got.Allowance.Amount != "0.5" {
+			t.Fatalf("unexpected allowance: %+v", got.Allowance)
+		}
+		rates := got.AllowanceRatesPerMillion["synthetic-model"]
+		if len(got.AllowanceRatesPerMillion) != 2 || rates.CacheWrite == nil || *rates.CacheWrite != "0" {
+			t.Fatalf("unexpected rates: %+v", got.AllowanceRatesPerMillion)
+		}
+		dollars := mustDecode[schema.Subscription](t, variant(t, "subscription-weighted", func(p object) {
+			objectAt(p, "allowance")["unit"] = "usage_dollars"
+			p["allowance_rates_per_million"] = object{"synthetic-model": object{"input": json.Number("0.01234567890123456789")}}
+		}))
+		rates = dollars.AllowanceRatesPerMillion["synthetic-model"]
+		if dollars.Allowance.Unit != "usage_dollars" || rates.CachedInputRead != nil ||
+			rates.Input == nil || *rates.Input != "0.01234567890123456789" {
+			t.Fatalf("unexpected partial rates: %+v", dollars)
+		}
+	})
+	t.Run("current usage", func(t *testing.T) {
+		got := mustDecode[schema.CurrentUsage](t, example(t, "current-usage-weighted"))
+		if got.Subscription == nil || got.Subscription.Remaining.Unit != "credits" ||
+			got.Subscription.Remaining.Amount == nil || *got.Subscription.Remaining.Amount != "0.5" {
+			t.Fatalf("unexpected usage: %+v", got.Subscription)
+		}
+		got = mustDecode[schema.CurrentUsage](t, variant(t, "current-usage-weighted", func(p object) {
+			objectAt(objectAt(p, "subscription"), "remaining")["unit"] = "usage_dollars"
+		}))
+		if got.Subscription.Remaining.Unit != "usage_dollars" {
+			t.Fatalf("unexpected usage: %+v", got.Subscription)
+		}
+	})
+}
+
+func TestWeightedAllowanceUnpublishedLimit(t *testing.T) {
+	for _, unit := range []string{"credits", "usage_dollars"} {
+		t.Run(unit, func(t *testing.T) {
+			payload := func(amount any) []byte {
+				return variant(t, "subscription-weighted", func(p object) {
+					p["allowance"] = object{"unit": unit, "amount": amount}
+				})
+			}
+			got := mustDecode[schema.Subscription](t, payload(nil))
+			if got.Allowance.Unit != unit || got.Allowance.Amount != nil {
+				t.Fatalf("unexpected unpublished limit: %+v", got.Allowance)
+			}
+			requireWireError(t, decodeError[schema.Subscription](payload(0)))
+		})
+	}
+
+	for _, unit := range []string{"tokens", "requests", "messages"} {
+		t.Run(unit, func(t *testing.T) {
+			requireWireError(t, decodeError[schema.Subscription](variant(t, "subscription", func(p object) {
+				p["allowance"] = object{"unit": unit, "amount": nil}
+			})))
+		})
+	}
+}
+
+func TestWeightedAllowanceRejectsInvalidRates(t *testing.T) {
+	requireWireError(t, decodeError[schema.Subscription](variant(t, "subscription-weighted", func(p object) {
+		objectAt(p, "allowance")["unit"] = "tokens"
+	})))
+	for _, tc := range []struct {
+		name   string
+		change func(object)
+	}{
+		{"negative", func(row object) { row["input"] = -1 }},
+		{"null", func(row object) { row["input"] = nil }},
+		{"not numeric", func(row object) { row["input"] = "1" }},
+		{"unknown token class", func(row object) { row["other"] = 1 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requireWireError(t, decodeError[schema.Subscription](variant(t, "subscription-weighted", func(p object) {
+				tc.change(objectAt(objectAt(p, "allowance_rates_per_million"), "synthetic-model"))
+			})))
+		})
+	}
+}
+
 func TestRateCard(t *testing.T) {
 	const topic = "model-rate-card"
 	got := mustDecode[schema.ModelRateCard](t, example(t, topic))

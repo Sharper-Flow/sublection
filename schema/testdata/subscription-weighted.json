@@ -1,0 +1,14 @@
+{
+  "subscription_id": "synthetic-weighted-plan",
+  "provider": "synthetic-provider",
+  "fee": {"amount": 18, "currency": "EUR"},
+  "billing_period": {"count": 1, "unit": "month"},
+  "allowance": {"unit": "credits", "amount": 0.5},
+  "reset_window": {"kind": "rolling", "count": 6, "unit": "hour"},
+  "covered_models": ["synthetic-model", "synthetic-model-alt"],
+  "allowance_rates_per_million": {
+    "synthetic-model": {"input": 10, "cached_input_read": 5, "cache_write": 0, "output": 20, "reasoning": 32},
+    "synthetic-model-alt": {"input": 20, "cached_input_read": 10, "cache_write": 0, "output": 40, "reasoning": 64}
+  },
+  "overage": {"mode": "blocked"}
+}

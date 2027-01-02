@@ -148,6 +148,7 @@ func evaluateRoute(candidate scoredRoute, profile schema.TaskTokenProfile, asOf 
 		// The plan determines the charge; the route identifies the model and
 		// effort for speed evidence without a per-token rate card.
 		terms.RateCard = nil
+		terms.ProviderModelID = id.ProviderModelID
 	case cost.SelfHosted:
 		d := terms.Deployment
 		if d == nil {

@@ -117,6 +117,122 @@ func TestCostCommandRoutes(t *testing.T) {
 	}
 }
 
+func TestCostCommandWeightedSubscription(t *testing.T) {
+	plan := costFixture("subscription-weighted")
+	usage := costFixture("current-usage-weighted")
+	read := func(path string) string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	planData, usageData := read(plan), read(usage)
+	card := costFixture("model-rate-card")
+	type value struct {
+		Unit          string
+		Value         json.RawMessage
+		UnknownReason string `json:"unknown_reason"`
+	}
+	for _, tc := range []struct {
+		name, plan, usage, model, card, speed            string
+		unit, consumed, fee, fit, tasks, seconds, reason string
+		shareReason                                      string
+	}{
+		{
+			name: "explicit model without rate card", plan: plan, usage: usage, model: "synthetic-model",
+			unit: "credits", consumed: "0.25", fee: "9", fit: "true", tasks: "2", seconds: "null",
+		},
+		{
+			name: "unpublished full limit leaves consumption and quota known", usage: usage, model: "synthetic-model",
+			plan: writeCostFixture(t, strings.Replace(planData, `"unit": "credits", "amount": 0.5`, `"unit": "credits", "amount": null`, 1)),
+			unit: "credits", consumed: "0.25", fee: "null", fit: "null", tasks: "2", seconds: "null",
+			shareReason: "plan allowance amount is unavailable",
+		},
+		{
+			name: "second model exactly fits full and remaining limits", plan: plan, usage: usage, model: "synthetic-model-alt",
+			unit: "credits", consumed: "0.5", fee: "18", fit: "true", tasks: "1", seconds: "null",
+		},
+		{
+			name: "card supplies identity not API prices", plan: plan, usage: usage, card: card, speed: costFixture("speed"),
+			unit: "credits", consumed: "0.25", fee: "9", fit: "true", tasks: "2", seconds: "8.5",
+		},
+		{
+			name: "speed is independent evidence not a meter identity", plan: plan, usage: usage, speed: costFixture("speed"),
+			unit: "credits", consumed: "null", fee: "null", fit: "null", tasks: "null", seconds: "8.5", reason: "no model was selected",
+		},
+		{
+			name: "card is not a fallback for a missing used rate", usage: usage, card: card,
+			plan: writeCostFixture(t, strings.Replace(planData, `"cached_input_read": 5, `, "", 1)),
+			unit: "credits", consumed: "null", fee: "null", fit: "null", tasks: "null", seconds: "null", reason: "cached_input_read",
+		},
+		{
+			name: "covered model without a rate row", usage: usage, model: "synthetic-model",
+			plan: writeCostFixture(t, strings.ReplaceAll(planData, `"synthetic-model": {"input": 10, "cached_input_read": 5, "cache_write": 0, "output": 20, "reasoning": 32},`, "")),
+			unit: "credits", consumed: "null", fee: "null", fit: "null", tasks: "null", seconds: "null", reason: "selected model",
+		},
+		{
+			name: "usage dollars are quota", model: "synthetic-model",
+			plan:  writeCostFixture(t, strings.ReplaceAll(planData, `"credits"`, `"usage_dollars"`)),
+			usage: writeCostFixture(t, strings.ReplaceAll(usageData, `"unit": "credits", "amount": 0.5`, `"unit": "usage_dollars", "amount": 0.4999999999999999999`)),
+			unit:  "usage_dollars", consumed: "0.25", fee: "9", fit: "true", tasks: "1", seconds: "null",
+		},
+		{
+			name: "unit mismatch leaves only quota unknown", plan: plan, model: "synthetic-model",
+			usage: writeCostFixture(t, strings.ReplaceAll(usageData, `"credits"`, `"usage_dollars"`)),
+			unit:  "credits", consumed: "0.25", fee: "9", fit: "true", tasks: "null", seconds: "null",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := []string{"cost", "--profile", costFixture("task-token-profile"), "--subscription", tc.plan,
+				"--current-usage", tc.usage, "--evaluation-time", costFixture("evaluation-time")}
+			for _, option := range [][2]string{{"--model", tc.model}, {"--rate-card", tc.card}, {"--speed", tc.speed}} {
+				if option[1] != "" {
+					args = append(args, option[:]...)
+				}
+			}
+			var stdout, stderr bytes.Buffer
+			if code := run(args, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+				t.Fatalf("exit = %d, stderr = %q", code, &stderr)
+			}
+			var got struct {
+				Currency    string
+				Amount      value
+				Consumption value `json:"allowance_consumption"`
+				Fit         value `json:"fits_full_allowance"`
+				Tasks       value `json:"tasks_remaining"`
+				Reset       value `json:"resets_at"`
+				Seconds     value `json:"time_per_task_seconds"`
+			}
+			if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			// (20000×10 + 6200×5 + 400×0 + 750×20 + 125×32)/1e6
+			// is 0.25; the second model doubles all rates.
+			if got.Currency != "EUR" || got.Consumption.Unit != tc.unit ||
+				string(got.Consumption.Value) != tc.consumed || string(got.Amount.Value) != tc.fee ||
+				string(got.Fit.Value) != tc.fit || string(got.Tasks.Value) != tc.tasks ||
+				string(got.Seconds.Value) != tc.seconds || string(got.Reset.Value) != `"2026-06-01T12:30:00Z"` {
+				t.Fatalf("unexpected result: %s", &stdout)
+			}
+			if tc.reason != "" {
+				for _, field := range []value{got.Consumption, got.Amount, got.Fit, got.Tasks} {
+					if !strings.Contains(field.UnknownReason, tc.reason) {
+						t.Fatalf("missing reason %q: %s", tc.reason, &stdout)
+					}
+				}
+			} else if tc.tasks == "null" && !strings.Contains(got.Tasks.UnknownReason, "unit does not match") {
+				t.Fatalf("missing unit mismatch reason: %s", &stdout)
+			}
+			if tc.shareReason != "" && (got.Amount.UnknownReason != tc.shareReason || got.Fit.UnknownReason != tc.shareReason ||
+				got.Consumption.UnknownReason != "" || got.Tasks.UnknownReason != "") {
+				t.Fatalf("unexpected reasons with unknown full allowance: %s", &stdout)
+			}
+		})
+	}
+}
+
 func TestCostCommandOversizeSubscription(t *testing.T) {
 	profile := writeCostFixture(t, `{
 		"profile_id":"synthetic:oversize", "agent_id":"synthetic-agent",
@@ -167,6 +283,8 @@ func TestCostCommandUsageErrors(t *testing.T) {
 		{"missing profile", []string{"--rate-card", "r"}, "--profile"},
 		{"missing terms", []string{"--profile", "p"}, "--rate-card, --subscription, or --deployment"},
 		{"empty file", []string{"--profile", "p", "--rate-card="}, "file path"},
+		{"empty model", []string{"--profile", "p", "--subscription", "s", "--model="}, "provider model ID"},
+		{"paygo model", []string{"--profile", "p", "--rate-card", "r", "--model", "m"}, "--model requires --subscription"},
 		{"mixed terms", []string{"--profile", "p", "--deployment", "d", "--subscription", "s", "--concurrency", "2"}, "cannot be combined"},
 		{"mixed evidence", []string{"--profile", "p", "--deployment", "d", "--speed", "s", "--concurrency", "2"}, "cannot be combined"},
 		{"missing concurrency", []string{"--profile", "p", "--deployment", "d"}, "positive --concurrency"},
@@ -199,6 +317,8 @@ func TestCostCommandRuntimeErrors(t *testing.T) {
 		{"read", []string{"--profile", profile, "--rate-card", filepath.Join(t.TempDir(), "missing.json")}, "read --rate-card"},
 		{"schema", []string{"--profile", profile, "--rate-card", writeCostFixture(t, `{}`)}, "decode --rate-card"},
 		{"calculation", []string{"--profile", profile, "--rate-card", card, "--current-usage", costFixture("current-usage")}, "calculate: pay-per-token requires paygo current usage"},
+		{"model conflict", []string{"--profile", profile, "--rate-card", card, "--subscription", costFixture("subscription-weighted"), "--model", "synthetic-model-alt"}, "does not match rate card model"},
+		{"model uncovered", []string{"--profile", profile, "--subscription", costFixture("subscription-weighted"), "--model", "uncovered"}, "not covered"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -229,7 +349,8 @@ func TestCostCommandHelp(t *testing.T) {
 	if code := run([]string{"cost", "--help"}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
 		t.Fatalf("exit = %d, stderr = %q", code, &stderr)
 	}
-	for _, text := range []string{"Usage: sublector cost", "Pay per token:", "Subscription:", "Self-hosted:", "local JSON", "fits_full_allowance"} {
+	for _, text := range []string{"Usage: sublector cost", "Pay per token:", "Subscription:", "Self-hosted:", "local JSON",
+		"fits_full_allowance", "--model ID", "allowance_consumption"} {
 		if !strings.Contains(stdout.String(), text) {
 			t.Fatalf("cost help does not mention %q: %s", text, &stdout)
 		}
