@@ -1,6 +1,7 @@
 package cost
 
 import (
+	"encoding/json"
 	"math/big"
 	"time"
 
@@ -9,12 +10,13 @@ import (
 )
 
 func subscription(in Input, result *Result) {
-	consumption := allowanceConsumption(in.Profile, in.Subscription.Allowance.Unit)
+	consumption := allowanceConsumption(in)
+	result.AllowanceConsumption = &AllowanceConsumption{Unit: in.Subscription.Allowance.Unit, Value: consumption}
 	result.Amount, result.FitsFullAllowance = subscriptionShare(in.Subscription, consumption)
 	result.TasksRemaining, result.ResetsAt = subscriptionQuota(in, consumption)
 }
 
-func subscriptionShare(plan *schema.Subscription, consumption Value[big.Int]) (Value[Decimal], Value[bool]) {
+func subscriptionShare(plan *schema.Subscription, consumption Value[Decimal]) (Value[Decimal], Value[bool]) {
 	unknownShare := func(reason string) (Value[Decimal], Value[bool]) {
 		return unknown[Decimal](reason), unknown[bool](reason)
 	}
@@ -28,8 +30,7 @@ func subscriptionShare(plan *schema.Subscription, consumption Value[big.Int]) (V
 	if !ok || allowance.Sign() == 0 {
 		return unknownShare("plan allowance amount is invalid")
 	}
-	share := new(big.Rat).SetInt(consumption.Value)
-	share.Quo(share, allowance)
+	share := new(big.Rat).Quo(consumption.Value.Rat, allowance)
 	fits := known(share.Cmp(big.NewRat(1, 1)) <= 0)
 	fee, ok := nonnegativeDecimal(string(plan.Fee.Amount))
 	if !ok {
@@ -38,13 +39,14 @@ func subscriptionShare(plan *schema.Subscription, consumption Value[big.Int]) (V
 	return known(Decimal{share.Mul(share, fee)}), fits
 }
 
-func allowanceConsumption(profile schema.TaskTokenProfile, unit string) Value[big.Int] {
+func allowanceConsumption(in Input) Value[Decimal] {
+	profile, unit := in.Profile, in.Subscription.Allowance.Unit
 	switch unit {
 	case "tokens":
 		total := taskTotal(profile, func(g schema.RequestGroup) schema.Count {
 			return g.InputTokens + g.CachedInputReadTokens + g.CacheWriteTokens + generatedTokens(g)
 		})
-		return known(*total)
+		return known(Decimal{new(big.Rat).SetInt(total)})
 	case "requests", "messages":
 		var count *schema.Count
 		if conversion := profile.AllowanceConversion; conversion != nil {
@@ -55,20 +57,62 @@ func allowanceConsumption(profile schema.TaskTokenProfile, unit string) Value[bi
 			}
 		}
 		if count == nil {
-			return unknown[big.Int]("task profile has no conversion for " + unit)
+			return unknown[Decimal]("task profile has no conversion for " + unit)
 		}
 		if *count <= 0 || *count > maxCount {
-			return unknown[big.Int]("task profile conversion is invalid for " + unit)
+			return unknown[Decimal]("task profile conversion is invalid for " + unit)
 		}
-		return known(*big.NewInt(int64(*count)))
+		return known(Decimal{big.NewRat(int64(*count), 1)})
+	case "credits", "usage_dollars":
+		model := in.ProviderModelID
+		if model == "" && in.RateCard != nil {
+			model = in.RateCard.ProviderModelID
+		}
+		if model == "" {
+			return unknown[Decimal]("no model was selected for the subscription allowance rates")
+		}
+		rates, found := in.Subscription.AllowanceRatesPerMillion[model]
+		if !found {
+			return unknown[Decimal]("subscription allowance rates are unavailable for the selected model")
+		}
+		return weightedAllowanceConsumption(profile, rates)
 	case "unpublished":
-		return unknown[big.Int]("plan allowance is unpublished")
+		return unknown[Decimal]("plan allowance is unpublished")
 	default:
-		return unknown[big.Int]("plan allowance unit is invalid")
+		return unknown[Decimal]("plan allowance unit is invalid")
 	}
 }
 
-func subscriptionQuota(in Input, consumption Value[big.Int]) (Value[big.Int], Value[time.Time]) {
+func weightedAllowanceConsumption(profile schema.TaskTokenProfile, rates schema.AllowanceRates) Value[Decimal] {
+	total := new(big.Rat)
+	for _, class := range [...]struct {
+		name  string
+		rate  *json.Number
+		count func(schema.RequestGroup) schema.Count
+	}{
+		{"input", rates.Input, func(g schema.RequestGroup) schema.Count { return g.InputTokens }},
+		{"cached_input_read", rates.CachedInputRead, func(g schema.RequestGroup) schema.Count { return g.CachedInputReadTokens }},
+		{"cache_write", rates.CacheWrite, func(g schema.RequestGroup) schema.Count { return g.CacheWriteTokens }},
+		{"output", rates.Output, func(g schema.RequestGroup) schema.Count { return g.OutputTokens }},
+		{"reasoning", rates.Reasoning, func(g schema.RequestGroup) schema.Count { return g.ReasoningTokens }},
+	} {
+		tokens := taskTotal(profile, class.count)
+		if tokens.Sign() == 0 {
+			continue
+		}
+		if class.rate == nil {
+			return unknown[Decimal]("subscription allowance rate is unavailable for " + class.name)
+		}
+		rate, ok := nonnegativeDecimal(class.rate.String())
+		if !ok {
+			return unknown[Decimal]("subscription allowance rate is invalid for " + class.name)
+		}
+		total.Add(total, rate.Mul(rate, new(big.Rat).SetInt(tokens)))
+	}
+	return known(Decimal{total.Quo(total, big.NewRat(1_000_000, 1))})
+}
+
+func subscriptionQuota(in Input, consumption Value[Decimal]) (Value[big.Int], Value[time.Time]) {
 	unknownQuota := func(reason string) (Value[big.Int], Value[time.Time]) {
 		return unknown[big.Int](reason), unknown[time.Time](reason)
 	}
@@ -116,11 +160,11 @@ func subscriptionQuota(in Input, consumption Value[big.Int]) (Value[big.Int], Va
 		return unknown[big.Int]("remaining allowance amount is invalid"), reset
 	}
 	if consumption.Value == nil {
-		return consumption, reset
+		return unknown[big.Int](consumption.UnknownReason), reset
 	}
 	if consumption.Value.Sign() == 0 {
 		return unknown[big.Int]("zero allowance consumption has no finite task count"), reset
 	}
-	ratio := remaining.Quo(remaining, new(big.Rat).SetInt(consumption.Value))
+	ratio := remaining.Quo(remaining, consumption.Value.Rat)
 	return known(*new(big.Int).Quo(ratio.Num(), ratio.Denom())), reset
 }

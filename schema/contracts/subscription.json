@@ -52,6 +52,22 @@
       "items": {"type": "string", "pattern": "\\S", "description": "Provider model ID."},
       "uniqueItems": true
     },
+    "allowance_rates_per_million": {
+      "description": "Subscription allowance units per million tokens by covered provider model ID. Omit unpublished rates; zero is a published rate.",
+      "type": "object",
+      "propertyNames": {"pattern": "\\S"},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "input": {"$ref": "#/$defs/allowance_rate"},
+          "cached_input_read": {"$ref": "#/$defs/allowance_rate"},
+          "cache_write": {"$ref": "#/$defs/allowance_rate"},
+          "output": {"$ref": "#/$defs/allowance_rate"},
+          "reasoning": {"$ref": "#/$defs/allowance_rate"}
+        }
+      }
+    },
     "overage": {
       "type": "object",
       "additionalProperties": false,
@@ -76,12 +92,22 @@
     "covered_models",
     "overage"
   ],
+  "if": {"required": ["allowance_rates_per_million"]},
+  "then": {
+    "properties": {
+      "allowance": {"properties": {"unit": {"enum": ["credits", "usage_dollars"]}}}
+    }
+  },
   "$defs": {
+    "allowance_rate": {"type": "number", "minimum": 0},
     "allowance": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "unit": {"enum": ["tokens", "requests", "messages", "unpublished"]},
+        "unit": {
+          "enum": ["tokens", "requests", "messages", "credits", "usage_dollars", "unpublished"],
+          "description": "Plan quota unit. Usage dollars measure quota, not money charged."
+        },
         "amount": {
           "type": ["number", "null"],
           "description": "Published amount in the stated unit, or null when unpublished."

@@ -76,7 +76,7 @@ go run ./cmd/sublector schema --topic subscription
 
 | Topic | What it describes |
 | --- | --- |
-| `subscription` | Fee, billing period, allowance and its unit, reset window, covered models, and overage terms |
+| `subscription` | Fee, billing period, allowance and its unit, per-model rates for weighted allowances, reset window, covered models, and overage terms |
 | `model-rate-card` | Per-million-token rates and optional price tiers by prompt size |
 | `aa-evaluation-point` | An Artificial Analysis score, its scale and direction, evaluation and index versions, and reasoning effort where applicable |
 | `supporting-evidence` | A non-Artificial Analysis benchmark result, with who ran the test, whether they make the model, sample size, reasoning effort where applicable, and source URL. It never fills a missing Artificial Analysis score or affects ranking. |
@@ -109,6 +109,25 @@ go run ./cmd/sublector cost \
 ```
 
 This synthetic subscription sample returns about USD 0.274 and 8.5 seconds per task. The full allowance can cover one task (`fits_full_allowance` is `true`), and the remaining allowance covers 26 tasks before the supplied reset at `2026-06-01T12:30:00Z`.
+
+#### Weighted allowances
+
+Some plans meter usage in credits or usage dollars at rates that depend on the model and token type. Set the allowance unit to `credits` or `usage_dollars`. In the subscription terms, `allowance_rates_per_million` maps provider model IDs to `input`, `cached_input_read`, `cache_write`, `output`, and `reasoning` rates in plan units per million tokens. Every token type the task uses needs a rate. If a rate is missing, `allowance_consumption` has a null `value` and an `unknown_reason`. A published rate of zero is valid.
+
+For `cost`, select the covered model with `--model`; no API prices are needed. A subscription rate card can still identify the model, but its prices do not affect the plan estimate. If supplied together, `--model` and the rate card must name the same model. `rank` uses each route's provider model.
+
+```bash
+go run ./cmd/sublector cost \
+  --profile schema/testdata/task-token-profile.json \
+  --subscription schema/testdata/subscription-weighted.json \
+  --model synthetic-model \
+  --current-usage schema/testdata/current-usage-weighted.json \
+  --evaluation-time schema/testdata/evaluation-time.json
+```
+
+The synthetic task uses 0.25 credits (`allowance_consumption` reports the `unit` and `value`). It fits the full allowance of 0.5 credits, and the remaining balance covers two tasks. The balance must be in the same unit as the allowance.
+
+The estimated `amount` is EUR 9: half of the EUR 18 plan fee. Usage dollars work the same way as credits for quota calculations. They measure allowance consumed, not money billed; `amount` is still the task's share of the plan fee, in the fee's currency.
 
 ### 3. Role Types
 

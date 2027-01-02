@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/Sharper-Flow/sublection/cost"
 	"github.com/Sharper-Flow/sublection/schema"
@@ -20,11 +21,14 @@ const costUsage = `Usage: sublector cost --profile FILE ROUTE [options]
 
 Routes:
   Pay per token: --rate-card FILE
-  Subscription:  --subscription FILE [--rate-card FILE]
+  Subscription:  --subscription FILE [--model ID] [--rate-card FILE]
   Self-hosted:   --deployment FILE --concurrency N
 
 All files are local JSON. A rate card supplied with a subscription
 identifies the covered model and effort; the plan sets the cost and currency.
+Use --model to select a model for a weighted allowance without a rate card.
+If both are supplied, their model IDs must match. The allowance_consumption
+field reports the task's use of the plan quota, not a monetary charge.
 The fits_full_allowance field reports whether one task uses no more than
 the full published subscription allowance, regardless of remaining quota
 or overage. Its value is null when fit is unknown or does not apply.
@@ -50,6 +54,7 @@ func runCost(args []string, stdout, stderr io.Writer) int {
 	}
 
 	var in cost.Input
+	flags.StringVar(&in.ProviderModelID, "model", "", "covered provider model `ID` for the subscription")
 	var profile *schema.TaskTokenProfile
 	loadFiles := []func() error{
 		costJSONFile(flags, "profile", "task token profile", &profile),
@@ -81,7 +86,7 @@ func runCost(args []string, stdout, stderr io.Writer) int {
 	var emptyPath string
 	flags.Visit(func(f *flag.Flag) {
 		supplied[f.Name] = true
-		if f.Value.String() == "" && emptyPath == "" {
+		if f.Name != "model" && f.Value.String() == "" && emptyPath == "" {
 			emptyPath = f.Name
 		}
 	})
@@ -111,6 +116,14 @@ func runCost(args []string, stdout, stderr io.Writer) int {
 	}
 	if in.CostType != cost.SelfHosted && supplied["concurrency"] {
 		return usageError("--concurrency requires --deployment")
+	}
+	if supplied["model"] {
+		if in.CostType != cost.Subscription {
+			return usageError("--model requires --subscription")
+		}
+		if strings.TrimSpace(in.ProviderModelID) == "" {
+			return usageError("--model requires a provider model ID")
+		}
 	}
 	if supplied["evaluation-time"] && (in.CostType != cost.Subscription || !supplied["current-usage"]) {
 		return usageError("--evaluation-time requires --subscription and --current-usage")

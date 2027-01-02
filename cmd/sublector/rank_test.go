@@ -190,3 +190,117 @@ func TestRankBinary(t *testing.T) {
 		})
 	}
 }
+
+func TestRankCommandWeightedSubscription(t *testing.T) {
+	fixture := filepath.Join("..", "..", "ranking", "testdata", "fleet.json")
+	payload, err := os.ReadFile(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type object = map[string]any
+	for _, tc := range []struct {
+		name, unit, balanceUnit, allowance, balance  string
+		rates                                        object
+		consumed, fee, fit, tasks, exclusion, detail string
+	}{
+		{
+			name: "exact full and remaining fit", unit: "usage_dollars", balanceUnit: "usage_dollars",
+			allowance: "0.25", balance: "0.25", rates: object{"input": 20_000, "output": 75_000},
+			consumed: "0.25", fee: "16", fit: "true", tasks: "1",
+		},
+		{
+			name: "remaining just short", unit: "usage_dollars", balanceUnit: "usage_dollars",
+			allowance: "0.25", balance: "0.24999999999999999999", rates: object{"input": 20_000, "output": 75_000},
+			consumed: "0.25", fee: "16", fit: "true", tasks: "0",
+			exclusion: "subscription-allowance", detail: "remaining allowance",
+		},
+		{
+			name: "full allowance just short despite sufficient balance", unit: "credits", balanceUnit: "credits",
+			allowance: "0.24999999999999999999", balance: "0.25", rates: object{"input": 20_000, "output": 75_000},
+			consumed: "0.25", fit: "false", tasks: "1",
+			exclusion: "subscription-allowance", detail: "full plan allowance",
+		},
+		{
+			name: "missing used rate cannot borrow another model's rate", unit: "credits", balanceUnit: "credits",
+			allowance: "0.25", balance: "0.25", rates: object{"input": 20_000},
+			consumed: "null", fee: "null", fit: "null", tasks: "null", exclusion: "unknown-cost", detail: "output",
+		},
+		{
+			name: "unpublished plan limit", unit: "unpublished", balanceUnit: "unpublished",
+			consumed: "null", fee: "null", fit: "null", tasks: "null", exclusion: "unknown-cost", detail: "unpublished",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var fleet object
+			if err := json.Unmarshal(payload, &fleet); err != nil {
+				t.Fatal(err)
+			}
+			agent := fleet["agents"].([]any)[0].(object)
+			agent["candidate_ids"] = []string{"plan"}
+			fleet["agents"] = []object{agent}
+			route := fleet["candidates"].([]any)[0].(object)
+			fleet["candidates"] = []object{route}
+			plan := route["subscription"].(object)
+			plan["fee"].(object)["currency"] = "EUR"
+			plan["allowance"] = object{"unit": tc.unit, "amount": nil}
+			snapshot := route["current_usage"].(object)["subscription"].(object)
+			snapshot["remaining"] = object{"unit": tc.balanceUnit, "amount": nil}
+			if tc.rates != nil {
+				plan["allowance"].(object)["amount"] = json.Number(tc.allowance)
+				snapshot["remaining"].(object)["amount"] = json.Number(tc.balance)
+				plan["covered_models"] = []string{"pine", "cedar"}
+				plan["allowance_rates_per_million"] = object{
+					"pine":  object{"input": 100_000, "output": 100_000},
+					"cedar": tc.rates,
+				}
+			}
+			input, err := json.Marshal(fleet)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			if code := run([]string{"rank", writeCostFixture(t, string(input))}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+				t.Fatalf("exit = %d, stderr = %q", code, &stderr)
+			}
+			type value struct {
+				Value json.RawMessage
+				Unit  string
+			}
+			type routeResult struct {
+				Reason, Detail string
+				Cost           struct {
+					Currency    string
+					Amount      value
+					Consumption value `json:"allowance_consumption"`
+					Fit         value `json:"fits_full_allowance"`
+					Tasks       value `json:"tasks_remaining"`
+				}
+			}
+			var got struct {
+				Agents []struct {
+					Ranked, Excluded []routeResult
+				}
+			}
+			if err := json.Unmarshal(stdout.Bytes(), &got); err != nil || len(got.Agents) != 1 {
+				t.Fatalf("unexpected result: %s (%v)", &stdout, err)
+			}
+			ranked, excluded := got.Agents[0].Ranked, got.Agents[0].Excluded
+			var result routeResult
+			if tc.exclusion == "" && len(ranked) == 1 && len(excluded) == 0 {
+				result = ranked[0]
+			} else if tc.exclusion != "" && len(ranked) == 0 && len(excluded) == 1 {
+				result = excluded[0]
+			} else {
+				t.Fatalf("unexpected route eligibility: %s", &stdout)
+			}
+			// The writer uses 5 input and 2 output tokens: 0.1 + 0.15 units.
+			c := result.Cost
+			if result.Reason != tc.exclusion || !strings.Contains(result.Detail, tc.detail) ||
+				c.Currency != "EUR" || c.Consumption.Unit != tc.unit ||
+				string(c.Consumption.Value) != tc.consumed || string(c.Fit.Value) != tc.fit ||
+				string(c.Tasks.Value) != tc.tasks || (tc.fee != "" && string(c.Amount.Value) != tc.fee) {
+				t.Fatalf("unexpected route cost: %s", &stdout)
+			}
+		})
+	}
+}

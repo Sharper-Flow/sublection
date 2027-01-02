@@ -90,6 +90,10 @@
               "value": 7
             },
             "currency": "USD",
+            "allowance_consumption": {
+              "unit": "tokens",
+              "value": 7
+            },
             "time_per_task_seconds": {
               "value": 5
             },
@@ -231,6 +235,10 @@
               "value": 4
             },
             "currency": "USD",
+            "allowance_consumption": {
+              "unit": "tokens",
+              "value": 4
+            },
             "time_per_task_seconds": {
               "value": null,
               "unknown_reason": "direct task time is for a different task profile and there is no throughput measurement"
@@ -292,6 +300,10 @@
               "value": 9
             },
             "currency": "USD",
+            "allowance_consumption": {
+              "unit": "tokens",
+              "value": 9
+            },
             "time_per_task_seconds": {
               "value": null,
               "unknown_reason": "direct task time is for a different task profile and there is no throughput measurement"

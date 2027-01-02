@@ -24,6 +24,9 @@ func remoteTime(in Input) Value[Decimal] {
 		if speed.Provider != plan.Provider || !slices.Contains(plan.CoveredModels, speed.ProviderModelID) {
 			return unknown[Decimal]("speed evidence does not match the subscription provider and a covered model")
 		}
+		if in.ProviderModelID != "" && speed.ProviderModelID != in.ProviderModelID {
+			return unknown[Decimal]("speed evidence does not match the selected subscription model")
+		}
 	}
 
 	direct := speed.TimePerTaskSeconds
