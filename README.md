@@ -171,7 +171,7 @@ How ranking works:
 
 - Evaluating combinations of subscriptions against projected monthly workloads
 - Allocating shared quota across agents
-- Exporting routing or fallback configuration
+- Exporting routing or fallback configuration from Sublector itself (see the separate [router import](#export-routing-configuration))
 - Fetching or scraping data inside Sublector
 
 Whether rankings should also vary by slice of work is an open question, explored in [One implementation agent, several model choices](.planning/slice-model-selection.md).
@@ -179,6 +179,18 @@ Whether rankings should also vary by slice of work is an open question, explored
 ## Workflow Example
 
 The calling agent uses the schemas to gather current terms, prices, usage, and benchmark results. It assigns each agent a role and puts the fleet, reachable routes, and evidence into one JSON payload. Pass the file to the ranking command or use `-` to read from standard input. The caller uses the results to decide whether to update its agent mappings.
+
+## Export routing configuration
+
+Use an [OpenCode Model Routing build that includes `import-sublector`](https://github.com/Sharper-Flow/opencode-model-routing#import-a-sublector-ranking). From your Sublector clone, pass your own fleet input to `rank`:
+
+```bash
+go run ./cmd/sublector rank fleet.json | omr import-sublector -
+```
+
+The router prints an OpenCode 2 configuration fragment. The first ranked route becomes the primary model; the remaining routes become fallbacks in rank order. Agents without ranked routes are reported on standard error and omitted. Neither command writes configuration. Review the proposed settings rather than replacing your existing configuration with the fragment.
+
+Use OpenCode agent names and native provider and model IDs in the fleet input. An explicit primary effort must match the model's OpenCode variant name. The router rejects repeated `provider/model` keys within one agent's ranking. It also rejects fallbacks with applicable effort because the [fallback format](https://github.com/Sharper-Flow/opencode-model-routing/blob/26c357675a4a7b577b7afd0a8eb5ade65a81e2d7/schema/fallback-schema.json#L9-L24) cannot carry variants. The synthetic ranking example above includes duplicate model keys and is not an export example.
 
 ## License
 

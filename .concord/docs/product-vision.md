@@ -16,6 +16,7 @@ Given descriptions of a user's agents, the models those agents can reach, and be
 4. **Subscription cost is a share of the fee.** It is the plan fee multiplied by the fraction of the allowance one task uses.
 5. **Deal flag withdrawn (2027-01-01).** The calling agent judges deals from scores and prices.
 6. **JSON ranking only.** Exporting a routing or fallback configuration is separate follow-up work.
+   See [Export routing configuration](../../README.md#export-routing-configuration) for the separate router command.
 
 Added 2026-12-29:
 
