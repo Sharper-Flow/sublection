@@ -167,6 +167,19 @@ How ranking works:
 - A **dominated** flag marks a candidate when another scores at least as high for no more money, and is better on at least one of the two.
 - Inputs that mix benchmark index versions are rejected.
 
+#### Measured task profiles
+
+Token use for the same work can vary by model and reasoning effort. Each agent's required `task_profile` is its shared estimate. The optional `task_profiles` array holds measurements for particular models and efforts. Each entry has `provider`, `provider_model_id`, `effort`, and a nested `task_profile`. Write `effort` as in a candidate's `identity`, for example `{"status": "applicable", "level": "medium"}`.
+
+Both kinds of profile use the [task token profile schema](schema/contracts/task-token-profile.json) and must name the enclosing agent in `agent_id`. See the `writer` agent's entry for `cedar` at medium effort in the [synthetic fleet](ranking/testdata/fleet.json).
+
+- Every reachable route with the entry's exact provider, model, and effort uses its profile, with that route's own rates.
+- A route with no matching entry uses the shared estimate. An entry for another effort does not match.
+- Each ranked or excluded route reports `task_profile_id` and `task_profile_source` (`measured` or `shared-estimate`). On an excluded route, these fields do not mean that Sublector calculated a cost.
+- Sublector rejects duplicate provider, model, and effort entries, entries that match none of the agent's reachable routes, and conflicting workloads under one `profile_id`.
+
+A direct time per task in `speed` applies only when its `task_profile_id` matches the selected profile.
+
 ## Outside v1
 
 - Evaluating combinations of subscriptions against projected monthly workloads

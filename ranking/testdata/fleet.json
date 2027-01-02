@@ -7,12 +7,12 @@
         "synthetic-index": 7
       },
       "task_profile": {
-        "profile_id": "synthetic:writer",
+        "profile_id": "synthetic:writer-estimate",
         "agent_id": "writer",
         "request_groups": [
           {
             "count": 1,
-            "input_tokens": 5,
+            "input_tokens": 4,
             "cached_input_read_tokens": 0,
             "cache_write_tokens": 0,
             "output_tokens": 2,
@@ -20,6 +20,30 @@
           }
         ]
       },
+      "task_profiles": [
+        {
+          "provider": "synthetic",
+          "provider_model_id": "cedar",
+          "effort": {
+            "status": "applicable",
+            "level": "medium"
+          },
+          "task_profile": {
+            "profile_id": "synthetic:writer",
+            "agent_id": "writer",
+            "request_groups": [
+              {
+                "count": 1,
+                "input_tokens": 5,
+                "cached_input_read_tokens": 0,
+                "cache_write_tokens": 0,
+                "output_tokens": 2,
+                "reasoning_tokens": 0
+              }
+            ]
+          }
+        }
+      ],
       "candidate_ids": [
         "plan",
         "local",

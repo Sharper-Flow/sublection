@@ -36,13 +36,15 @@ type Weight struct {
 }
 
 type Route struct {
-	RouteID     string               `json:"route_id"`
-	Provider    string               `json:"provider"`
-	ModelID     string               `json:"provider_model_id"`
-	Effort      schema.Effort        `json:"effort"`
-	AAModelID   string               `json:"aa_model_id,omitempty"`
-	CostType    cost.CostType        `json:"cost_type"`
-	SourceUsage *schema.CurrentUsage `json:"source_usage,omitempty"` // as supplied, not a current quota claim
+	RouteID           string               `json:"route_id"`
+	Provider          string               `json:"provider"`
+	ModelID           string               `json:"provider_model_id"`
+	Effort            schema.Effort        `json:"effort"`
+	AAModelID         string               `json:"aa_model_id,omitempty"`
+	CostType          cost.CostType        `json:"cost_type"`
+	TaskProfileID     string               `json:"task_profile_id"`
+	TaskProfileSource string               `json:"task_profile_source"`
+	SourceUsage       *schema.CurrentUsage `json:"source_usage,omitempty"` // as supplied, not a current quota claim
 }
 
 type RankedRoute struct {
@@ -83,7 +85,7 @@ func Evaluate(data []byte) (Result, error) {
 			result.Weights = append(result.Weights, Weight{w.id, w.version, cost.Decimal{Rat: w.weight}})
 		}
 		for _, candidate := range agent.routes {
-			ranked, excluded, err := evaluateRoute(candidate, agent.profile, in.evaluationTime)
+			ranked, excluded, err := evaluateRoute(candidate, in.evaluationTime)
 			if err != nil {
 				return Result{}, fmt.Errorf("invalid ranking payload: agent %q, candidate %q: %w", agent.id, candidate.id, err)
 			}
@@ -108,11 +110,12 @@ func Evaluate(data []byte) (Result, error) {
 	return out, nil
 }
 
-func evaluateRoute(candidate scoredRoute, profile schema.TaskTokenProfile, asOf *schema.EvaluationTime) (RankedRoute, *ExcludedRoute, error) {
+func evaluateRoute(candidate scoredRoute, asOf *schema.EvaluationTime) (RankedRoute, *ExcludedRoute, error) {
 	id, terms := candidate.identity, candidate.terms
 	route := Route{
 		RouteID: candidate.id, Provider: id.Provider, ModelID: id.ProviderModelID, Effort: id.Effort,
 		AAModelID: id.AAModelID, CostType: terms.CostType, SourceUsage: terms.CurrentUsage,
+		TaskProfileID: terms.Profile.ProfileID, TaskProfileSource: candidate.taskProfileSource,
 	}
 	excluded := &ExcludedRoute{Route: route}
 	exclude := func(reason, detail string) (RankedRoute, *ExcludedRoute, error) {
@@ -127,7 +130,7 @@ func evaluateRoute(candidate scoredRoute, profile schema.TaskTokenProfile, asOf 
 		return exclude("missing-evaluations", "")
 	}
 
-	terms.Profile, terms.EvaluationTime = profile, asOf
+	terms.EvaluationTime = asOf
 	switch terms.CostType {
 	case cost.PayPerToken:
 		rate := terms.RateCard
@@ -160,7 +163,7 @@ func evaluateRoute(candidate scoredRoute, profile schema.TaskTokenProfile, asOf 
 		if terms.Concurrency < 1 || terms.Concurrency > d.ConcurrencyLimit {
 			return exclude("deployment-concurrency", "requested concurrency is outside deployment limits")
 		}
-		for _, g := range profile.RequestGroups {
+		for _, g := range terms.Profile.RequestGroups {
 			// Context covers the entire request, including cached prompt and generated tokens.
 			if g.InputTokens+g.CachedInputReadTokens+g.CacheWriteTokens+g.OutputTokens+g.ReasoningTokens > d.ContextLimitTokens {
 				return exclude("deployment-context", "a task request exceeds the deployment context limit")
