@@ -21,13 +21,23 @@ const (
 )
 
 type agentInput struct {
-	id           string
-	role         string
-	scheduling   *catalog.Scheduling
-	weightSet    string
-	weights      map[string]*big.Rat
-	profile      *schema.TaskTokenProfile
-	candidateIDs []string
+	id               string
+	role             string
+	scheduling       *catalog.Scheduling
+	weightSet        string
+	weights          map[string]*big.Rat
+	sharedProfile    *schema.TaskTokenProfile
+	measuredProfiles map[providerModelEffort]*schema.TaskTokenProfile
+	candidateIDs     []string
+}
+
+type providerModelEffort struct {
+	provider, model string
+	effort          schema.Effort
+}
+
+func identityKey(id *schema.ModelIdentityMapping) providerModelEffort {
+	return providerModelEffort{id.Provider, id.ProviderModelID, id.Effort}
 }
 
 type candidateInput struct {
@@ -61,10 +71,6 @@ func decodeInput(data []byte) (rankingInput, error) {
 	}
 
 	in.candidates = make(map[string]candidateInput, len(candidates))
-	type providerModelEffort struct {
-		provider, model string
-		effort          schema.Effort
-	}
 	identityRoutes := make(map[providerModelEffort]string, len(candidates))
 	for i, raw := range candidates {
 		candidate, err := decodeCandidate(raw)
@@ -75,7 +81,7 @@ func decodeInput(data []byte) (rankingInput, error) {
 			return rankingInput{}, fmt.Errorf("duplicate candidate ID %q", candidate.id)
 		}
 		identity := candidate.identity
-		key := providerModelEffort{identity.Provider, identity.ProviderModelID, identity.Effort}
+		key := identityKey(identity)
 		if firstID, exists := identityRoutes[key]; exists {
 			first := in.candidates[firstID].identity
 			if first.Status != identity.Status || first.AAModelID != identity.AAModelID {
@@ -92,7 +98,7 @@ func decodeInput(data []byte) (rankingInput, error) {
 	seen := make(map[string]bool, len(agents))
 	profiles := make(map[string]*schema.TaskTokenProfile, len(agents))
 	for i, raw := range agents {
-		agent, err := decodeAgent(raw)
+		agent, err := decodeAgent(raw, in.candidates, profiles)
 		if err != nil {
 			return rankingInput{}, fmt.Errorf("agents[%d]: %w", i, err)
 		}
@@ -100,26 +106,6 @@ func decodeInput(data []byte) (rankingInput, error) {
 			return rankingInput{}, fmt.Errorf("duplicate agent ID %q", agent.id)
 		}
 		seen[agent.id] = true
-		profile := agent.profile
-		if first, exists := profiles[profile.ProfileID]; exists {
-			// The profile ID identifies the workload, not the agent using it.
-			if !reflect.DeepEqual(first.RequestGroups, profile.RequestGroups) ||
-				!reflect.DeepEqual(first.AllowanceConversion, profile.AllowanceConversion) {
-				return rankingInput{}, fmt.Errorf("conflicting task_profile ID %q for agents %q and %q", profile.ProfileID, first.AgentID, agent.id)
-			}
-		} else {
-			profiles[profile.ProfileID] = profile
-		}
-		reachable := make(map[string]bool, len(agent.candidateIDs))
-		for _, id := range agent.candidateIDs {
-			if _, exists := in.candidates[id]; !exists {
-				return rankingInput{}, fmt.Errorf("agent %q: unknown candidate ID %q", agent.id, id)
-			}
-			if reachable[id] {
-				return rankingInput{}, fmt.Errorf("agent %q: duplicate reachable candidate ID %q", agent.id, id)
-			}
-			reachable[id] = true
-		}
 		in.agents = append(in.agents, agent)
 	}
 
@@ -136,8 +122,9 @@ func decodeInput(data []byte) (rankingInput, error) {
 	return in, nil
 }
 
-func decodeAgent(raw json.RawMessage) (agentInput, error) {
+func decodeAgent(raw json.RawMessage, candidates map[string]candidateInput, profiles map[string]*schema.TaskTokenProfile) (agentInput, error) {
 	agent := agentInput{weightSet: defaultWeightSet}
+	var measured []json.RawMessage
 	if err := decodeObject(raw, map[string]decodeField{
 		"id":         jsonField(&agent.id),
 		"role":       jsonField(&agent.role),
@@ -148,7 +135,8 @@ func decodeAgent(raw json.RawMessage) (agentInput, error) {
 			agent.weights, err = decodeWeights(raw)
 			return err
 		},
-		"task_profile":  retrievalField(&agent.profile),
+		"task_profile":  retrievalField(&agent.sharedProfile),
+		"task_profiles": jsonField(&measured),
 		"candidate_ids": jsonField(&agent.candidateIDs),
 	}); err != nil {
 		return agentInput{}, err
@@ -158,16 +146,95 @@ func decodeAgent(raw json.RawMessage) (agentInput, error) {
 	default:
 		return agentInput{}, fmt.Errorf("weight_set: expected %q or %q, got %q", defaultWeightSet, freeWeightSet, agent.weightSet)
 	}
-	if strings.TrimSpace(agent.id) == "" || strings.TrimSpace(agent.role) == "" || agent.profile == nil || agent.candidateIDs == nil {
+	if strings.TrimSpace(agent.id) == "" || strings.TrimSpace(agent.role) == "" || agent.sharedProfile == nil || agent.candidateIDs == nil {
 		return agentInput{}, fmt.Errorf("id, role, task_profile, and candidate_ids are required")
 	}
-	if agent.profile.AgentID != agent.id {
-		return agentInput{}, fmt.Errorf("agent %q: task_profile.agent_id %q does not match", agent.id, agent.profile.AgentID)
+	if agent.sharedProfile.AgentID != agent.id {
+		return agentInput{}, fmt.Errorf("agent %q: task_profile.agent_id %q does not match", agent.id, agent.sharedProfile.AgentID)
 	}
 	if s := agent.scheduling; s != nil && *s != catalog.Blocking && *s != catalog.Background {
 		return agentInput{}, fmt.Errorf("agent %q: invalid scheduling %q", agent.id, *s)
 	}
+	if err := registerTaskProfile(profiles, agent.sharedProfile); err != nil {
+		return agentInput{}, err
+	}
+	reachable := make(map[string]bool, len(agent.candidateIDs))
+	var reachableTuples map[providerModelEffort]bool
+	if len(measured) > 0 {
+		reachableTuples = make(map[providerModelEffort]bool, len(agent.candidateIDs))
+		agent.measuredProfiles = make(map[providerModelEffort]*schema.TaskTokenProfile, len(measured))
+	}
+	for _, id := range agent.candidateIDs {
+		candidate, exists := candidates[id]
+		if !exists {
+			return agentInput{}, fmt.Errorf("agent %q: unknown candidate ID %q", agent.id, id)
+		}
+		if reachable[id] {
+			return agentInput{}, fmt.Errorf("agent %q: duplicate reachable candidate ID %q", agent.id, id)
+		}
+		reachable[id] = true
+		if reachableTuples != nil {
+			reachableTuples[identityKey(candidate.identity)] = true
+		}
+	}
+	for i, raw := range measured {
+		key, profile, err := decodeTaskProfileOverride(raw)
+		if err != nil {
+			return agentInput{}, fmt.Errorf("agent %q: task_profiles[%d]: %w", agent.id, i, err)
+		}
+		switch {
+		case profile.AgentID != agent.id:
+			return agentInput{}, fmt.Errorf("agent %q: task_profiles[%d]: task_profile.agent_id %q does not match", agent.id, i, profile.AgentID)
+		case !reachableTuples[key]:
+			return agentInput{}, fmt.Errorf("agent %q: task_profiles[%d]: no reachable candidate for provider %q model %q at effort %q",
+				agent.id, i, key.provider, key.model, effortName(key.effort))
+		case agent.measuredProfiles[key] != nil:
+			return agentInput{}, fmt.Errorf("agent %q: task_profiles[%d]: duplicate selector for provider %q model %q at effort %q",
+				agent.id, i, key.provider, key.model, effortName(key.effort))
+		}
+		if err := registerTaskProfile(profiles, profile); err != nil {
+			return agentInput{}, fmt.Errorf("task_profiles[%d]: %w", i, err)
+		}
+		agent.measuredProfiles[key] = profile
+	}
 	return agent, nil
+}
+
+func registerTaskProfile(profiles map[string]*schema.TaskTokenProfile, profile *schema.TaskTokenProfile) error {
+	if first, exists := profiles[profile.ProfileID]; exists {
+		// The profile ID identifies the workload, not the agent using it.
+		if !reflect.DeepEqual(first.RequestGroups, profile.RequestGroups) ||
+			!reflect.DeepEqual(first.AllowanceConversion, profile.AllowanceConversion) {
+			return fmt.Errorf("conflicting task_profile ID %q for agents %q and %q", profile.ProfileID, first.AgentID, profile.AgentID)
+		}
+	} else {
+		profiles[profile.ProfileID] = profile
+	}
+	return nil
+}
+
+func decodeTaskProfileOverride(raw json.RawMessage) (providerModelEffort, *schema.TaskTokenProfile, error) {
+	var provider, model, effort json.RawMessage
+	var profile *schema.TaskTokenProfile
+	if err := decodeObject(raw, map[string]decodeField{
+		"provider":          jsonField(&provider),
+		"provider_model_id": jsonField(&model),
+		"effort":            jsonField(&effort),
+		"task_profile":      retrievalField(&profile),
+	}); err != nil {
+		return providerModelEffort{}, nil, err
+	}
+	if provider == nil || model == nil || effort == nil || profile == nil {
+		return providerModelEffort{}, nil, fmt.Errorf("provider, provider_model_id, effort, and task_profile are required")
+	}
+	// The identity contract owns provider, model and effort validation. An
+	// unmapped identity lets us validate that tuple without supplying an AA ID.
+	identity, err := schema.Decode[schema.ModelIdentityMapping](fmt.Appendf(nil,
+		`{"provider":%s,"provider_model_id":%s,"effort":%s,"status":"unmapped"}`, provider, model, effort))
+	if err != nil {
+		return providerModelEffort{}, nil, err
+	}
+	return identityKey(&identity), profile, nil
 }
 
 func decodeCandidate(raw json.RawMessage) (candidateInput, error) {

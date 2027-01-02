@@ -18,7 +18,6 @@ type preparedInput struct {
 
 type preparedAgent struct {
 	id, role                 string
-	profile                  schema.TaskTokenProfile
 	scheduling               catalog.Scheduling
 	weightSet                string
 	weights                  []weightedEvaluation
@@ -35,6 +34,7 @@ type scoredRoute struct {
 	candidateInput
 	score              *big.Rat
 	missingEvaluations []string
+	taskProfileSource  string
 }
 
 // prepare scores reachable routes and retains the profile and route terms
@@ -60,7 +60,7 @@ func prepare(data []byte) (preparedInput, error) {
 			return preparedInput{}, fmt.Errorf("agent %q: unknown role %q", agent.id, agent.role)
 		}
 		resolved := preparedAgent{
-			id: agent.id, role: agent.role, profile: *agent.profile, scheduling: role.Scheduling, weightSet: agent.weightSet,
+			id: agent.id, role: agent.role, scheduling: role.Scheduling, weightSet: agent.weightSet,
 		}
 		if agent.scheduling != nil {
 			resolved.scheduling = *agent.scheduling
@@ -74,6 +74,13 @@ func prepare(data []byte) (preparedInput, error) {
 			if err != nil {
 				return preparedInput{}, fmt.Errorf("agent %q, candidate %q: %w", agent.id, id, err)
 			}
+			profile := agent.measuredProfiles[identityKey(route.identity)]
+			route.taskProfileSource = "measured"
+			if profile == nil {
+				profile = agent.sharedProfile
+				route.taskProfileSource = "shared-estimate"
+			}
+			route.terms.Profile = *profile
 			resolved.routes = append(resolved.routes, route)
 		}
 		out.agents = append(out.agents, resolved)

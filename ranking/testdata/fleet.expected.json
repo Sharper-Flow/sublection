@@ -25,6 +25,8 @@
           },
           "aa_model_id": "cedar",
           "cost_type": "pay-per-token",
+          "task_profile_id": "synthetic:writer",
+          "task_profile_source": "measured",
           "source_usage": {
             "observed_at": "2026-04-01T00:00:00Z",
             "paygo": {
@@ -72,6 +74,8 @@
           },
           "aa_model_id": "cedar",
           "cost_type": "subscription",
+          "task_profile_id": "synthetic:writer",
+          "task_profile_source": "measured",
           "source_usage": {
             "observed_at": "2026-04-01T00:00:00Z",
             "subscription": {
@@ -119,6 +123,8 @@
           },
           "aa_model_id": "pine",
           "cost_type": "self-hosted",
+          "task_profile_id": "synthetic:writer-estimate",
+          "task_profile_source": "shared-estimate",
           "weighted_score": 50,
           "cost": {
             "cost_type": "self-hosted",
@@ -170,6 +176,8 @@
           },
           "aa_model_id": "cedar",
           "cost_type": "pay-per-token",
+          "task_profile_id": "synthetic:lead",
+          "task_profile_source": "shared-estimate",
           "source_usage": {
             "observed_at": "2026-04-01T00:00:00Z",
             "paygo": {
@@ -217,6 +225,8 @@
           },
           "aa_model_id": "cedar",
           "cost_type": "subscription",
+          "task_profile_id": "synthetic:lead",
+          "task_profile_source": "shared-estimate",
           "source_usage": {
             "observed_at": "2026-04-01T00:00:00Z",
             "subscription": {
@@ -282,6 +292,8 @@
           },
           "aa_model_id": "cedar",
           "cost_type": "subscription",
+          "task_profile_id": "synthetic:builder",
+          "task_profile_source": "shared-estimate",
           "source_usage": {
             "observed_at": "2026-04-01T00:00:00Z",
             "subscription": {
@@ -332,6 +344,8 @@
           },
           "aa_model_id": "cedar",
           "cost_type": "pay-per-token",
+          "task_profile_id": "synthetic:builder",
+          "task_profile_source": "shared-estimate",
           "reason": "missing-evaluations",
           "missing_evaluations": [
             "synthetic-index"
@@ -347,6 +361,8 @@
           },
           "aa_model_id": "pine",
           "cost_type": "self-hosted",
+          "task_profile_id": "synthetic:builder",
+          "task_profile_source": "shared-estimate",
           "reason": "deployment-context",
           "detail": "a task request exceeds the deployment context limit"
         }
