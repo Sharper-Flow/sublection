@@ -64,7 +64,10 @@
           "cached_input_read": {"$ref": "#/$defs/allowance_rate"},
           "cache_write": {"$ref": "#/$defs/allowance_rate"},
           "output": {"$ref": "#/$defs/allowance_rate"},
-          "reasoning": {"$ref": "#/$defs/allowance_rate"}
+          "reasoning": {
+            "$ref": "#/$defs/allowance_rate",
+            "description": "If the plan meters reasoning tokens at its output rate, repeat the plan's output rate here. Do not infer this rate from API prices."
+          }
         }
       }
     },
@@ -110,13 +113,17 @@
         },
         "amount": {
           "type": ["number", "null"],
-          "description": "Published amount in the stated unit, or null when unpublished."
+          "exclusiveMinimum": 0,
+          "description": "Positive full allowance in the stated unit. Use null if the unit is unpublished or a weighted unit has no published full limit."
         }
       },
       "required": ["unit", "amount"],
       "if": {"properties": {"unit": {"const": "unpublished"}}, "required": ["unit"]},
       "then": {"properties": {"amount": {"type": "null"}}},
-      "else": {"properties": {"amount": {"type": "number", "exclusiveMinimum": 0}}}
+      "else": {
+        "if": {"properties": {"unit": {"enum": ["tokens", "requests", "messages"]}}},
+        "then": {"properties": {"amount": {"type": "number"}}}
+      }
     }
   }
 }

@@ -138,10 +138,17 @@ func TestCostCommandWeightedSubscription(t *testing.T) {
 	for _, tc := range []struct {
 		name, plan, usage, model, card, speed            string
 		unit, consumed, fee, fit, tasks, seconds, reason string
+		shareReason                                      string
 	}{
 		{
 			name: "explicit model without rate card", plan: plan, usage: usage, model: "synthetic-model",
 			unit: "credits", consumed: "0.25", fee: "9", fit: "true", tasks: "2", seconds: "null",
+		},
+		{
+			name: "unpublished full limit leaves consumption and quota known", usage: usage, model: "synthetic-model",
+			plan: writeCostFixture(t, strings.Replace(planData, `"unit": "credits", "amount": 0.5`, `"unit": "credits", "amount": null`, 1)),
+			unit: "credits", consumed: "0.25", fee: "null", fit: "null", tasks: "2", seconds: "null",
+			shareReason: "plan allowance amount is unavailable",
 		},
 		{
 			name: "second model exactly fits full and remaining limits", plan: plan, usage: usage, model: "synthetic-model-alt",
@@ -217,6 +224,10 @@ func TestCostCommandWeightedSubscription(t *testing.T) {
 				}
 			} else if tc.tasks == "null" && !strings.Contains(got.Tasks.UnknownReason, "unit does not match") {
 				t.Fatalf("missing unit mismatch reason: %s", &stdout)
+			}
+			if tc.shareReason != "" && (got.Amount.UnknownReason != tc.shareReason || got.Fit.UnknownReason != tc.shareReason ||
+				got.Consumption.UnknownReason != "" || got.Tasks.UnknownReason != "") {
+				t.Fatalf("unexpected reasons with unknown full allowance: %s", &stdout)
 			}
 		})
 	}

@@ -96,6 +96,31 @@ func TestWeightedAllowanceExamples(t *testing.T) {
 	})
 }
 
+func TestWeightedAllowanceUnpublishedLimit(t *testing.T) {
+	for _, unit := range []string{"credits", "usage_dollars"} {
+		t.Run(unit, func(t *testing.T) {
+			payload := func(amount any) []byte {
+				return variant(t, "subscription-weighted", func(p object) {
+					p["allowance"] = object{"unit": unit, "amount": amount}
+				})
+			}
+			got := mustDecode[schema.Subscription](t, payload(nil))
+			if got.Allowance.Unit != unit || got.Allowance.Amount != nil {
+				t.Fatalf("unexpected unpublished limit: %+v", got.Allowance)
+			}
+			requireWireError(t, decodeError[schema.Subscription](payload(0)))
+		})
+	}
+
+	for _, unit := range []string{"tokens", "requests", "messages"} {
+		t.Run(unit, func(t *testing.T) {
+			requireWireError(t, decodeError[schema.Subscription](variant(t, "subscription", func(p object) {
+				p["allowance"] = object{"unit": unit, "amount": nil}
+			})))
+		})
+	}
+}
+
 func TestWeightedAllowanceRejectsInvalidRates(t *testing.T) {
 	requireWireError(t, decodeError[schema.Subscription](variant(t, "subscription-weighted", func(p object) {
 		objectAt(p, "allowance")["unit"] = "tokens"

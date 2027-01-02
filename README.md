@@ -114,6 +114,10 @@ This synthetic subscription sample returns about USD 0.274 and 8.5 seconds per t
 
 Some plans meter usage in credits or usage dollars at rates that depend on the model and token type. Set the allowance unit to `credits` or `usage_dollars`. In the subscription terms, `allowance_rates_per_million` maps provider model IDs to `input`, `cached_input_read`, `cache_write`, `output`, and `reasoning` rates in plan units per million tokens. Every token type the task uses needs a rate. If a rate is missing, `allowance_consumption` has a null `value` and an `unknown_reason`. A published rate of zero is valid.
 
+If the plan meters reasoning at the output rate, repeat that rate under `reasoning`; Sublector does not fill it in from `output`.
+
+If the plan publishes rates but no full limit, keep the weighted unit and rates and set `allowance.amount` to `null`. Sublector can still report consumption and, with a matching current usage balance and evaluation time, `tasks_remaining`. The fee estimate and full-allowance fit stay unknown. `rank` does not rank routes without a cost estimate.
+
 For `cost`, select the covered model with `--model`; no API prices are needed. A subscription rate card can still identify the model, but its prices do not affect the plan estimate. If supplied together, `--model` and the rate card must name the same model. `rank` uses each route's provider model.
 
 ```bash
