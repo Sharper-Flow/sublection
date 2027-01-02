@@ -190,7 +190,7 @@ go run ./cmd/sublector rank fleet.json | omr import-sublector -
 
 The router prints an OpenCode 2 configuration fragment. The first ranked route becomes the primary model; the remaining routes become fallbacks in rank order. Agents without ranked routes are reported on standard error and omitted. Neither command writes configuration. Review the proposed settings rather than replacing your existing configuration with the fragment.
 
-Use OpenCode agent names and native provider and model IDs in the fleet input. An explicit primary effort must match the model's OpenCode variant name. The router rejects duplicate `provider/model` keys and fallbacks with explicit efforts because its [fallback format](https://github.com/Sharper-Flow/opencode-model-routing/blob/26c357675a4a7b577b7afd0a8eb5ade65a81e2d7/schema/fallback-schema.json#L9-L24) cannot distinguish those routes. The synthetic ranking example above includes duplicate model keys and is not an export example.
+Use OpenCode agent names and native provider and model IDs in the fleet input. An explicit primary effort must match the model's OpenCode variant name. The router rejects repeated `provider/model` keys within one agent's ranking. It also rejects fallbacks with applicable effort because the [fallback format](https://github.com/Sharper-Flow/opencode-model-routing/blob/26c357675a4a7b577b7afd0a8eb5ade65a81e2d7/schema/fallback-schema.json#L9-L24) cannot carry variants. The synthetic ranking example above includes duplicate model keys and is not an export example.
 
 ## License
 
